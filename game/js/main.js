@@ -110,10 +110,14 @@
       if (k === undefined) { k = edgeKey(kind, x, y); edgeCache.set(id, k); } return k;
     }
 
-    function spr(name, x, y, flip) {          // draw an object so its anchor lands on (x, y)
+    function spr(name, x, y, alpha) {         // draw an object so its anchor lands on (x, y)
       const o = meta.objects[name];
+      if (alpha < 1) ctx.globalAlpha = alpha;
       ctx.drawImage(objsImg, o.x, o.y, o.w, o.h, Math.round(x - o.ax - cam.x), Math.round(y - o.ay - cam.y), o.w, o.h);
+      if (alpha < 1) ctx.globalAlpha = 1;
     }
+    // leafy canopies fade out when he walks behind them, so he never disappears into the woods
+    const CANOPY = /^(oak|pine|lean_half)/;
 
     function drawGround(time) {
       const x0 = Math.max(0, Math.floor(cam.x / T)), x1 = Math.min(W - 1, Math.floor((cam.x + VIEW_W) / T));
@@ -141,13 +145,27 @@
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
         else if (o.type === 'campfire') spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
-        else spr(o.type, o.x, o.y);
+        else {
+          let alpha = 1;
+          if (o.y > player.y && CANOPY.test(o.type) && Math.abs(o.x - player.x) < 40 && player.y > o.y - 100 && player.y - 50 < o.y - 24) alpha = 0.5;
+          const sh = o.shake > 0 ? (Math.floor(o.shake * 40) % 2 ? 1.5 : -1.5) : 0;
+          spr(o.type, o.x + sh, o.y, alpha);
+        }
       }
+      drawChips();
     }
+    // wood chips that fly when chopping
+    const chipsFx = [];
+    function burst(x, y, grey) {
+      for (let i = 0; i < 7; i++) chipsFx.push({ x, y, vx: (Math.random() - 0.5) * 90, vy: -40 - Math.random() * 70, life: 0.5 + Math.random() * 0.3, c: ['#d8b27a', '#b58b57', grey ? '#968978' : '#8a5a3a'][i % 3] });
+    }
+    function updateChips(dt) { for (const p of chipsFx) { p.life -= dt; p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt; } while (chipsFx.length && chipsFx[0].life <= 0) chipsFx.shift(); }
+    function drawChips() { for (const p of chipsFx) { if (p.life <= 0) continue; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x - cam.x), Math.round(p.y - cam.y), 2, 2); } }
 
     function drawPlayer() {
+      const bob = task && task.chop && Math.floor(task.t / (task.hitEvery / 2)) % 2 ? -1 : 0;
       ctx.drawImage(playerImg, player.frame * FW, ROW[player.dir] * FH, FW, FH,
-        Math.round(player.x - FW / 2 - cam.x), Math.round(player.y - FOOT_Y - cam.y), FW, FH);
+        Math.round(player.x - FW / 2 - cam.x), Math.round(player.y - FOOT_Y - cam.y) + bob, FW, FH);
     }
 
     function drawGlow(time) {
@@ -166,12 +184,22 @@
     // phase: search -> confirm (a good spot was found) -> pitch -> fire -> light -> done
     let phase = 'search', task = null, check = null, checkSpot = null, ghostUntil = 0, pit = null;
     const $ = id => document.getElementById(id);
-    const STEPS = ['Find a good spot to camp', 'Pitch your tent', 'Build a campfire'];
+    let wood = 0; const WOOD_NEEDED = 3;
     function renderSteps() {
-      const idx = { search: 0, confirm: 0, pitch: 1, fire: 2, light: 2, done: 3 }[phase];
-      $('steps').innerHTML = STEPS.map((s, i) =>
-        `<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}"><span class="box">${i < idx ? '✓' : i === idx ? '›' : '·'}</span><span>${s}</span></li>`).join('') +
+      const tentDone = phase === 'fire' || phase === 'light' || phase === 'done';
+      const fireDone = phase === 'done';
+      const done = [phase !== 'search' && phase !== 'confirm', tentDone, fireDone || wood >= WOOD_NEEDED, fireDone];
+      const labels = ['Find a good spot to camp', 'Pitch your tent', `Gather firewood (${done[2] ? WOOD_NEEDED : Math.min(wood, WOOD_NEEDED)}/${WOOD_NEEDED})`, 'Build a campfire'];
+      const now = done.indexOf(false);
+      $('steps').innerHTML = labels.map((s, i) =>
+        `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="box">${done[i] ? '✓' : i === now ? '›' : '·'}</span><span>${s}</span></li>`).join('') +
         (phase === 'done' ? '<li class="now"><span class="box">★</span><span>Camp is set. Time to relax.</span></li>' : '');
+      $('inv').innerHTML = `<span>Firewood</span><b>${wood}</b>`;
+    }
+    let toastTimer = 0;
+    function toast(msg, ms) {
+      const t = $('toast'); t.textContent = msg; t.classList.add('show');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600);
     }
     function showCheck(res) {
       const rows = res.checks.map(c => `<div class="row"><span class="${c.ok ? 'yes' : 'no'}">${c.ok ? '✓' : '✗'}</span><span>${c.ok ? c.good : c.bad}</span></div>`).join('');
@@ -182,11 +210,39 @@
     }
     function hideCheck() { $('check').classList.remove('show'); }
     function cancelCheck() { if (phase === 'confirm') phase = 'search'; check = null; ghostUntil = 0; hideCheck(); updatePrompt(); }
-    function startTask(label, secs, done) { task = { label, secs, t: 0, done }; $('ptext').textContent = label; $('progress').classList.add('show'); hideCheck(); updatePrompt(); }
+    function startTask(label, secs, done, extra) { task = Object.assign({ label, secs, t: 0, done }, extra || {}); $('ptext').textContent = label; $('progress').classList.add('show'); hideCheck(); updatePrompt(); }
     function nearPit() { return pit && Math.hypot(player.x - pit.x, player.y - pit.y) < 58; }
 
+    const reach = () => ({ x: player.x, y: player.y - 4 });
+    const chopTarget = () => (task || phase === 'confirm') ? null : world.choppableNear(player.x, player.y - 4, 30);
+    function chop(o) {
+      const spec = world.CHOP[o.type];
+      // face the thing he is chopping
+      const r = o.rect, cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = cx - player.x, dy = cy - player.y;
+      player.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+      const label = o.type.startsWith('log') ? 'Chopping up the log…' : 'Chopping the dead tree…';
+      startTask(label, spec.hits * 0.42, () => {
+        world.removeObject(o); world.addObject(spec.left, o.x, o.y);
+        wood += spec.wood; renderSteps(); updatePrompt();
+        toast(`+${spec.wood} firewood${wood >= WOOD_NEEDED ? ' (enough for a fire!)' : ''}`);
+      }, { chop: o, hitEvery: 0.42, nextHit: 0.42, hits: 0, grey: true });
+    }
     function interact() {
       if (task) return;
+      if (phase === 'fire' && nearPit()) {
+        if (wood < WOOD_NEEDED) { toast(`You need ${WOOD_NEEDED} firewood for the fire. You have ${wood}.`, 3200); return; }
+        wood -= WOOD_NEEDED; phase = 'light'; renderSteps();
+        startTask('Building the fire…', 2.2, () => {
+          pit.type = 'campfire'; pit.anim = true; world.camp = { x: pit.x, y: pit.y };
+          phase = 'done'; renderSteps(); updatePrompt();
+          $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done.</span></div>';
+          $('check').classList.add('show'); setTimeout(hideCheck, 6000);
+        });
+        return;
+      }
+      const target = chopTarget();
+      if (target) { chop(target); return; }
+      if (phase !== 'confirm' && world.livingNear(player.x, player.y - 4, 26)) toast('That tree is alive. Look for dead, leaning or fallen wood to chop.', 3200);
       if (phase === 'search' || phase === 'confirm') {
         if (phase === 'confirm' && check && check.ok) {
           // commit: lay the camp out around where he is standing
@@ -202,30 +258,34 @@
         ghostUntil = performance.now() + (check.ok ? 1e9 : 3000);
         phase = check.ok ? 'confirm' : 'search';
         showCheck(check); renderSteps(); updatePrompt();
-      } else if (phase === 'fire' && nearPit()) {
-        phase = 'light'; renderSteps();
-        startTask('Building the fire…', 2.2, () => {
-          pit.type = 'campfire'; pit.anim = true; world.camp = { x: pit.x, y: pit.y };
-          phase = 'done'; renderSteps(); updatePrompt();
-          $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done.</span></div>';
-          $('check').classList.add('show'); setTimeout(hideCheck, 6000);
-        });
       }
     }
     function updatePrompt() {
       const p = $('prompt'); let html = '';
       if (task) html = '';
+      else if (phase === 'fire' && nearPit()) html = wood >= WOOD_NEEDED ? '<kbd>E</kbd> Build the fire' : `Need ${WOOD_NEEDED} firewood for the fire (you have ${wood})`;
+      else if (chopTarget()) html = '<kbd>E</kbd> Chop for firewood';
       else if (phase === 'search') html = '<kbd>E</kbd> Check this spot for camping';
       else if (phase === 'confirm') html = '<kbd>E</kbd> Make camp here &nbsp;·&nbsp; <kbd>Esc</kbd> Cancel';
-      else if (phase === 'fire') html = nearPit() ? '<kbd>E</kbd> Build the fire' : 'Walk over to the fire pit';
+      else if (phase === 'fire') html = wood >= WOOD_NEEDED ? 'Walk over to the fire pit' : 'Chop dead, leaning or fallen wood for the fire';
       p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
     }
     function updateCamp(dt) {
       if (task) {
-        task.t += dt; $('pfill').style.width = Math.min(100, task.t / task.secs * 100) + '%';
-        if (task.t >= task.secs) { const d = task.done; task = null; $('progress').classList.remove('show'); d(); }
+        task.t += dt;
+        if (task.chop) {                                         // each swing: chips fly, the tree shudders, he swings his arms
+          const o = task.chop; if (o.shake > 0) o.shake -= dt;
+          while (task.t >= task.nextHit && task.hits < world.CHOP[o.type].hits) {
+            task.hits++; task.nextHit += task.hitEvery; o.shake = 0.18;
+            burst(o.rect.x + o.rect.w / 2, o.rect.y - 6 - Math.random() * 12, true);
+          }
+          player.frame = Math.floor(task.t / (task.hitEvery / 2)) % 2 ? 3 : 1;
+        }
+        $('pfill').style.width = Math.min(100, task.t / task.secs * 100) + '%';
+        if (task.t >= task.secs) { const d = task.done; task = null; player.frame = 0; $('progress').classList.remove('show'); d(); }
         return;
       }
+      for (const o of world.objects) if (o.shake > 0) o.shake -= dt;
       // walking away from a good spot (or letting a failed check fade) closes the panel
       if (check && checkSpot && Math.hypot(player.x - checkSpot.x, player.y - checkSpot.y) > 36 && phase !== 'pitch') cancelCheck();
       updatePrompt();
@@ -248,7 +308,7 @@
     updateCamera(0, true);
     function frame(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
-      update(dt); updateCamp(dt); updateCamera(dt, false);
+      update(dt); updateCamp(dt); updateChips(dt); updateCamera(dt, false);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       drawWorld(time); drawGhost(time); drawGlow(time);
       if (usedControls && player.moving) moved += dt;
@@ -258,7 +318,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { player, world, cam, held, get phase() { return phase; }, interact };   // handy for debugging in the console
+    window.__game = { player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();

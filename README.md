@@ -18,12 +18,14 @@ Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact.
 You arrive at a trailhead with a tent in your pack and no camp set up. Explore, then press **E** to check
 whether the spot you're standing on is a good place to camp. A good spot is flat and open, off the trail,
 near fresh water (but not at its edge) and has trees nearby for shelter and firewood. Once you find one,
-press **E** again to pitch the tent, then walk to the fire pit and press **E** to build the fire.
+press **E** again to pitch the tent. The fire needs 3 firewood, and only dead standing trees, leaning trees and
+fallen logs can be chopped (stand next to one and press **E**). Once you have the wood, walk to the fire pit and
+press **E** to build the fire.
 
 ## Layout
 
 - `game/` – the game (plain HTML5 canvas + JavaScript)
-  - `js/world.js` – seeded world generation (ponds, trails, forest, scatter) and collision
+  - `js/world.js` – seeded world generation (ponds, trails, dense forest with glades, dead wood, scatter), collision and camp-spot judging
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
   - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `world.js/json`
 - `art/` – the generators for that art (Python + Pillow)

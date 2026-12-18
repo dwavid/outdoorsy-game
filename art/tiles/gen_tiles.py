@@ -26,6 +26,8 @@ RAMPS = {
     'pine':  ['#102f20', '#1a4a2b', '#2a6636', '#3f8744', '#62ab57'],
     'bark':  ['#27170e', '#43291a', '#63402a', '#855a3a', '#a57a52'],
     'stone': ['#2c3136', '#4a5157', '#737b83', '#9fa7ae', '#cdd3d8'],
+    'dead':  ['#2a231e', '#4a4038', '#6f6356', '#968978', '#bdb09b'],
+    'autumn': ['#5c2410', '#8a3c14', '#b8581c', '#dd7a2a', '#f5a63e'],
     'canvas': ['#5e4a2a', '#9a7b3f', '#cfae60', '#e8d08e', '#f7ebc2'],
     'orange': ['#7a2e0c', '#b8481a', '#d9611d', '#f58c3c', '#ffb36b'],
 }
@@ -233,15 +235,17 @@ def trunk(px, x0, x1, y0, y1, flare=4, seed=0):
             if (x + seed) % 3 == 0 and (y // 5 + x) % 2: v -= 0.9           # bark furrows
             put(px, x, y, 'bark', math.floor(v + 0.5))
 
-def oak(seed=1):
+OAK_LAYOUTS = [
+    [(32, 33, 22, -0.8), (15, 40, 13, -0.5), (49, 40, 13, -0.5), (23, 24, 15, -0.1), (42, 24, 15, -0.2), (32, 41, 15, 0.0), (31, 17, 13, 0.3), (18, 35, 10, 0.2), (46, 33, 9, 0.0)],
+    [(32, 38, 23, -0.8), (13, 46, 12, -0.5), (51, 46, 12, -0.5), (21, 30, 14, -0.1), (44, 30, 14, -0.2), (32, 24, 13, 0.2), (32, 44, 14, 0.0)],
+    [(32, 29, 17, -0.8), (20, 38, 11, -0.5), (44, 38, 11, -0.5), (32, 20, 12, 0.1), (26, 33, 12, 0.0), (39, 33, 11, 0.0)],
+]
+def oak(seed=1, layout=0, ramp='leaf'):
     w, h = 64, 96
     img = new(w, h); px = img.load()
-    trunk(px, 27, 36, 54, 88, 4, seed)
-    for k, (cx, cy, r, b) in enumerate([
-            (32, 33, 22, -0.8), (15, 40, 13, -0.5), (49, 40, 13, -0.5),
-            (23, 24, 15, -0.1), (42, 24, 15, -0.2), (32, 41, 15, 0.0),
-            (31, 17, 13, 0.3), (18, 35, 10, 0.2), (46, 33, 9, 0.0)]):
-        clump(px, w, h, cx, cy, r, 'leaf', b, seed + k)
+    trunk(px, 27, 36, 54 if layout != 2 else 42, 88, 4, seed)
+    for k, (cx, cy, r, b) in enumerate(OAK_LAYOUTS[layout]):
+        clump(px, w, h, cx, cy, r, ramp, b, seed + k)
     for x in range(26, 38):                       # canopy shadow on the trunk
         for y in range(55, 60):
             c = px[x, y]
@@ -250,12 +254,12 @@ def oak(seed=1):
     shadow(img, 32, 89, 23, 5, 70)
     return img, (32, 88)
 
-def pine(seed=2):
+def pine(seed=2, tiers=None):
     w, h = 48, 100
     img = new(w, h); px = img.load()
     trunk(px, 21, 26, 84, 94, 2, seed)
     cx = 23.5
-    tiers = [(5, 34, 11), (20, 52, 15), (36, 70, 19), (52, 88, 22)]
+    tiers = tiers or [(5, 34, 11), (20, 52, 15), (36, 70, 19), (52, 88, 22)]
     for ti, (ya, yb, hw) in enumerate(tiers):
         for y in range(ya, yb + 1):
             t = (y - ya) / (yb - ya)
@@ -449,6 +453,101 @@ def tent():
     shadow(img, cx, 50, 30, 5, 70)
     return img, (cx, 49)
 
+
+def stroke(px, W_, H_, pts, ramp, rnd=None):
+    """Draws a tapered pixel stroke through pts [(x, y, width)], lit from the left."""
+    for (x0, y0, w0), (x1, y1, w1) in zip(pts, pts[1:]):
+        dx, dy = x1 - x0, y1 - y0; L = math.hypot(dx, dy) or 1
+        nx, ny = dy / L, -dx / L                                   # left-hand normal
+        n = max(1, int(L * 2))
+        for i in range(n + 1):
+            t = i / n; cx = x0 + dx * t; cy = y0 + dy * t; wd = w0 + (w1 - w0) * t; r = wd / 2
+            for y in range(int(cy - r - 1), int(cy + r + 2)):
+                for x in range(int(cx - r - 1), int(cx + r + 2)):
+                    qx, qy = x + 0.5 - cx, y + 0.5 - cy
+                    if qx * qx + qy * qy > r * r or not (0 <= x < W_ and 0 <= y < H_): continue
+                    o = (qx * nx + qy * ny) / max(r, 0.5)
+                    put(px, x, y, ramp, math.floor(2.7 + o * 1.3))
+
+def cracks(img, seed, count, ramp='dead'):
+    r = random.Random(seed); px = img.load(); spots = [(x, y) for y in range(img.height) for x in range(img.width) if px[x, y][3] == 255]
+    for _ in range(count):
+        x, y = r.choice(spots)
+        for k in range(3):
+            if 0 <= y + k < img.height and px[x, y + k][3] == 255: put(px, x, y + k, ramp, 0)
+
+def dead_tree(variant=0):
+    w, h = 52, 92
+    img = new(w, h); px = img.load()
+    if variant == 0:
+        stroke(px, w, h, [(26, 85, 13), (26, 68, 10), (27, 50, 8), (25, 32, 6), (26, 16, 3)], 'dead')
+        stroke(px, w, h, [(26, 58, 4), (14, 46, 3), (8, 36, 2)], 'dead'); stroke(px, w, h, [(14, 46, 2.5), (16, 34, 2)], 'dead')
+        stroke(px, w, h, [(27, 44, 4), (38, 32, 3), (44, 22, 2)], 'dead'); stroke(px, w, h, [(38, 32, 2.5), (35, 22, 2)], 'dead')
+        stroke(px, w, h, [(25, 30, 3), (19, 22, 2)], 'dead')
+    else:
+        stroke(px, w, h, [(26, 85, 13), (25, 70, 10), (24, 54, 8), (27, 40, 6), (24, 30, 4)], 'dead')     # snapped off higher up
+        stroke(px, w, h, [(24, 56, 4), (12, 50, 3), (5, 52, 2)], 'dead'); stroke(px, w, h, [(26, 46, 4), (40, 38, 3), (46, 30, 2)], 'dead')
+        for (x, y) in [(22, 27), (24, 26), (27, 27), (25, 25)]: put(px, x, y, 'dead', 2)                   # jagged break
+    for (x, y) in [(23, 68), (24, 69), (23, 70), (24, 71)]: put(px, x, y, 'dead', 0)                       # knot hole
+    cracks(img, 3 + variant, 14)
+    outline(img, 0.3, (16, 12, 10)); shadow(img, 26, 87, 17, 4, 70)
+    return img, (26, 86)
+
+def leaning(half=False, mirror=False):
+    w, h = 78, 96
+    img = new(w, h); px = img.load()
+    stroke(px, w, h, [(22, 90, 13), (28, 74, 10), (36, 56, 8), (45, 40, 6), (52, 26, 4), (56, 14, 3)], 'dead')
+    stroke(px, w, h, [(32, 64, 4), (20, 54, 3), (12, 50, 2)], 'dead')
+    stroke(px, w, h, [(44, 42, 4), (58, 36, 3), (68, 32, 2)], 'dead'); stroke(px, w, h, [(52, 28, 3), (48, 16, 2)], 'dead')
+    if half:                                   # a few leaves still hanging on
+        for (cx, cy, r) in [(58, 30, 6), (64, 27, 5), (62, 35, 5), (68, 34, 5), (49, 17, 5), (45, 21, 5), (52, 14, 4), (14, 47, 4), (18, 51, 4)]:
+            clump(px, w, h, cx, cy, r, 'leaf', -0.1, int(cx * 3 + cy))
+    cracks(img, 11, 14)
+    outline(img, 0.3, (16, 12, 10)); shadow(img, 24, 92, 19, 4, 70)
+    anchor = (22, 91)
+    if mirror:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT); anchor = (w - 1 - anchor[0], anchor[1])
+    return img, anchor
+
+def fallen_log():
+    w, h = 80, 32
+    img = new(w, h); px = img.load()
+    stroke(px, w, h, [(70, 17, 11), (50, 17, 12), (30, 16, 13), (14, 16, 14)], 'dead')
+    stroke(px, w, h, [(34, 12, 4), (32, 5, 3)], 'dead'); stroke(px, w, h, [(56, 12, 4), (60, 4, 3)], 'dead')
+    for y in range(8, 25):                                           # cut end with rings
+        for x in range(5, 17):
+            d = ((x + 0.5 - 10.5) / 5.2) ** 2 + ((y + 0.5 - 16) / 8) ** 2
+            if d <= 1: put(px, x, y, 'dirt', 4 if int(math.sqrt(d) * 4) % 2 == 0 else 3)
+            elif d <= 1.35: put(px, x, y, 'dead', 1)
+    for (x, y) in [(28, 10), (29, 10), (30, 10), (29, 11), (44, 9), (45, 9), (46, 10), (60, 10), (61, 10)]: put(px, x, y, 'leaf', 2 + (x % 2))   # moss
+    cracks(img, 5, 12)
+    outline(img, 0.3, (16, 12, 10)); shadow(img, 40, 28, 34, 4, 70)
+    return img, (40, 27)
+
+def fallen_log_v():
+    w, h = 30, 66
+    img = new(w, h); px = img.load()
+    stroke(px, w, h, [(15, 12, 10), (15, 28, 12), (15, 46, 13)], 'dead')
+    stroke(px, w, h, [(16, 30, 4), (24, 26, 3)], 'dead')
+    for y in range(44, 58):                                          # cut end facing us
+        for x in range(7, 24):
+            d = ((x + 0.5 - 15) / 7.6) ** 2 + ((y + 0.5 - 51) / 5.4) ** 2
+            if d <= 1: put(px, x, y, 'dirt', 4 if int(math.sqrt(d) * 4) % 2 == 0 else 3)
+            elif d <= 1.35: put(px, x, y, 'dead', 1)
+    for (x, y) in [(11, 12), (13, 10), (16, 11), (18, 9), (14, 8)]: put(px, x, y, 'dead', 2)
+    for (x, y) in [(12, 22), (13, 22), (13, 23), (17, 34), (18, 34)]: put(px, x, y, 'leaf', 2 + (x % 2))
+    cracks(img, 8, 9)
+    outline(img, 0.3, (16, 12, 10)); shadow(img, 15, 58, 12, 3, 70)
+    return img, (15, 57)
+
+def chips():
+    img = new(26, 12); px = img.load()
+    for (x, y, w_) in [(3, 6, 5), (10, 3, 4), (14, 7, 6), (7, 8, 3), (19, 4, 4), (21, 8, 3)]:
+        for k in range(w_): put(px, x + k, y, 'dirt', 4); put(px, x + k, y + 1, 'dirt', 2)
+    for (x, y) in [(6, 5), (12, 6), (17, 3), (22, 6)]: put(px, x, y, 'bark', 2)
+    outline(img, 0.35, (30, 20, 10))
+    return img, (13, 10)
+
 def pack_objects(items):
     """items: name -> (img, (ax, ay)); simple shelf packing into a 512px wide atlas."""
     W = 512; x = y = row = 0; placed = {}
@@ -466,8 +565,12 @@ def pack_objects(items):
 def main():
     meta = build_tiles()
     items = {}
-    items['oak'] = oak(1); items['oak2'] = oak(7)
-    items['pine'] = pine(2); items['pine2'] = pine(9)
+    items['oak'] = oak(1, 0); items['oak2'] = oak(7, 1); items['oak3'] = oak(13, 2); items['oak_fall'] = oak(5, 0, 'autumn')
+    items['pine'] = pine(2); items['pine2'] = pine(9, [(14, 42, 10), (30, 60, 14), (46, 78, 17)])
+    items['dead1'] = dead_tree(0); items['dead2'] = dead_tree(1)
+    items['lean_dead_r'] = leaning(False, False); items['lean_dead_l'] = leaning(False, True)
+    items['lean_half_r'] = leaning(True, False); items['lean_half_l'] = leaning(True, True)
+    items['log_a'] = fallen_log(); items['log_v'] = fallen_log_v(); items['chips'] = chips()
     items['bush'] = bush(False, 3); items['bush_berry'] = bush(True, 5)
     items['rock'] = rock(4); items['stump'] = stump(5)
     for k in ('white', 'yellow', 'pink', 'blue'): items['flower_' + k] = flower(k)

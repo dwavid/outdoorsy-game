@@ -18,13 +18,25 @@
 
   // Collision footprints (in px, relative to the object's anchor on the ground).
   const FOOT = {
-    oak: [-6, -8, 12, 8], oak2: [-6, -8, 12, 8],
+    oak: [-6, -8, 12, 8], oak2: [-6, -8, 12, 8], oak3: [-6, -8, 12, 8], oak_fall: [-6, -8, 12, 8],
     pine: [-5, -8, 10, 8], pine2: [-5, -8, 10, 8],
+    dead1: [-6, -8, 12, 8], dead2: [-6, -8, 12, 8],
+    lean_dead_r: [-6, -8, 12, 8], lean_dead_l: [-6, -8, 12, 8], lean_half_r: [-6, -8, 12, 8], lean_half_l: [-6, -8, 12, 8],
+    log_a: [-32, -9, 64, 9], log_v: [-7, -40, 14, 40],
     bush: [-13, -9, 26, 9], bush_berry: [-13, -9, 26, 9],
     rock: [-14, -9, 28, 9], stump: [-9, -7, 18, 7],
     campfire: [-13, -9, 26, 9], firepit: [-13, -9, 26, 9],
     tent: [-24, -10, 48, 10],
   };
+
+  // Only dead, leaning and fallen wood can be chopped for firewood.
+  const CHOP = {
+    dead1: { wood: 2, hits: 4, left: 'stump' }, dead2: { wood: 2, hits: 4, left: 'stump' },
+    lean_dead_r: { wood: 3, hits: 5, left: 'stump' }, lean_dead_l: { wood: 3, hits: 5, left: 'stump' },
+    lean_half_r: { wood: 3, hits: 5, left: 'stump' }, lean_half_l: { wood: 3, hits: 5, left: 'stump' },
+    log_a: { wood: 4, hits: 6, left: 'chips' }, log_v: { wood: 3, hits: 5, left: 'chips' },
+  };
+  const isLiving = t => /^(oak|pine)/.test(t);
 
   function buildWorld(seed) {
     const rand = mulberry32(seed || 1337);
@@ -84,10 +96,21 @@
     const objects = [];         // sprites that get depth-sorted
     const flats = [];           // flowers etc. drawn flat on the ground
     const rects = [];           // collision rects in px
-    const placed = [];          // {x,y,r} in tile coords for spacing
     const trees = [];           // trunk positions in px, for judging camp spots
 
-    const near = (x, y, r) => placed.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < (p.r + r) ** 2);
+    const grid = new Map();                       // spatial hash (3-tile cells) so spacing checks stay fast
+    const cellKey = (cx, cy) => cx * 1000 + cy;
+    function near(x, y, r) {
+      const cx = Math.floor(x / 3), cy = Math.floor(y / 3);
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const l = grid.get(cellKey(cx + dx, cy + dy)); if (!l) continue;
+        for (const p of l) if ((p.x - x) ** 2 + (p.y - y) ** 2 < (p.r + r) ** 2) return true;
+      }
+      return false;
+    }
+    function remember(x, y, r) {
+      const k = cellKey(Math.floor(x / 3), Math.floor(y / 3)); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push({ x, y, r });
+    }
     function clearAround(tx, ty, rad) {
       for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
         const v = at(Math.floor(tx) + dx, Math.floor(ty) + dy);
@@ -101,37 +124,72 @@
       if (near(tx, ty, r)) return false;
       if (Math.hypot(tx - spawn.x, ty - spawn.y) < 3) return false;
       const px = tx * T, py = ty * T;
-      objects.push({ type, x: px, y: py });
-      if (/^(oak|pine)/.test(type)) trees.push({ x: px, y: py });
+      const obj = { type, x: px, y: py };
+      objects.push(obj);
+      if (isLiving(type) || CHOP[type]) trees.push(obj);
       const f = FOOT[type];
-      if (f) rects.push({ x: px + f[0], y: py + f[1], w: f[2], h: f[3] });
-      placed.push({ x: tx, y: ty, r });
+      if (f) { obj.rect = { x: px + f[0], y: py + f[1], w: f[2], h: f[3] }; rects.push(obj.rect); }
+      remember(tx, ty, r);
       return true;
     }
-    const pickTree = () => rand() < 0.5 ? (rand() < 0.5 ? 'oak' : 'oak2') : (rand() < 0.5 ? 'pine' : 'pine2');
-
-    // dense forest ring around the edge
-    for (let ty = 0; ty < H; ty += 1.5) for (let tx = 0; tx < W; tx += 1.5) {
+    // Forest density: thick woods with open glades (mostly ringing the ponds so there are places to camp),
+    // dense right to the map edge.
+    // Glades: some sit 5-8 tiles from water (the camp-worthy ones), the rest are open meadows.
+    const glades = [];
+    {
+      const wt = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ground[y * W + x] === WATER) wt.push([x + 0.5, y + 0.5]);
+      const waterDist = (x, y) => { let d = 1e9; for (const [wx, wy] of wt) d = Math.min(d, Math.hypot(wx - x, wy - y)); return d; };
+      const far = (x, y, gap) => glades.every(g => Math.hypot(g[0] - x, g[1] - y) > gap);
+      for (let i = 0; i < 6000 && glades.length < 13; i++) {
+        const x = 9 + rand() * (W - 18), y = 9 + rand() * (H - 18), wd = waterDist(x, y);
+        if (wd < 5.5 || wd > 8 || Math.hypot(x - spawn.x, y - spawn.y) < 10 || !far(x, y, 13)) continue;
+        if (at(Math.floor(x), Math.floor(y)) !== GRASS) continue;
+        glades.push([x, y, 6]);
+      }
+      for (let i = 0; i < 4000 && glades.length < 19; i++) {
+        const x = 9 + rand() * (W - 18), y = 9 + rand() * (H - 18);
+        if (waterDist(x, y) < 9 || Math.hypot(x - spawn.x, y - spawn.y) < 9 || !far(x, y, 11)) continue;
+        glades.push([x, y, 4.5]);
+      }
+    }
+    function density(tx, ty) {
       const edge = Math.min(tx, ty, W - tx, H - ty);
-      const thick = 4 + 2.5 * Math.sin(tx * 0.45) * Math.cos(ty * 0.4);
-      if (edge < thick) add(pickTree(), tx + rand() * 1.2, ty + rand() * 1.2, 1.15, 0);
+      if (edge < 6) return 1;
+      const n = (Math.sin(tx * 0.17 + 1) + Math.sin(ty * 0.15 + 2) + Math.sin((tx + ty) * 0.09 + 3) + Math.sin((tx - ty) * 0.11)) / 4;
+      let f = 0.8 + 0.3 * n;
+      for (const [gx, gy, gr] of glades) { if (!gr) continue; const d = Math.hypot(tx - gx, ty - gy); if (d < gr + 1.5) f -= 1.6 * Math.min(1, (gr + 1.5 - d) / 1.5); }
+      return Math.max(0, Math.min(1, f));
     }
-    // groves
-    for (let g = 0; g < 26; g++) {
-      const gx = 8 + rand() * (W - 16), gy = 8 + rand() * (H - 16);
-      if (Math.hypot(gx - spawn.x, gy - spawn.y) < 9) continue;
-      const n = 6 + Math.floor(rand() * 9);
-      for (let i = 0; i < n; i++) add(pickTree(), gx + (rand() + rand() - 1) * 5, gy + (rand() + rand() - 1) * 4, 1.6, 1);
+    const spot = () => [3 + rand() * (W - 6), 3 + rand() * (H - 6)];
+
+    // dead, leaning and fallen wood first, so it claims its spots before the living trees fill in around it
+    function scatterWood(types, count, r, minDensity) {
+      let n = 0, tries = 0;
+      while (n < count && tries++ < 3000) {
+        const [tx, ty] = spot(); if (density(tx, ty) < minDensity) continue;
+        if (add(types[Math.floor(rand() * types.length)], tx, ty, r, 1)) n++;
+      }
     }
-    for (let i = 0; i < 24; i++) add(rand() < 0.6 ? (rand() < 0.5 ? 'oak' : 'oak2') : 'pine', 5 + rand() * (W - 10), 5 + rand() * (H - 10), 2.2, 1);
+    scatterWood(['log_a', 'log_v'], 22, 1.5, 0.35);
+    scatterWood(['lean_dead_r', 'lean_dead_l', 'lean_half_r', 'lean_half_l'], 22, 1.0, 0.35);
+    scatterWood(['dead1', 'dead2'], 20, 0.9, 0.35);
+
+    for (let i = 0; i < 26000; i++) {
+      const [tx, ty] = spot();
+      if (rand() > density(tx, ty)) continue;
+      const pine = Math.sin(tx * 0.09 + 0.5) * Math.cos(ty * 0.08 + 1.2) + (rand() - 0.5) * 0.35 > 0.05;
+      const type = pine ? (rand() < 0.55 ? 'pine' : 'pine2')
+                        : (rand() < 0.04 ? 'oak_fall' : ['oak', 'oak2', 'oak3'][Math.floor(rand() * 3)]);
+      add(type, tx, ty, 0.62, 1);
+    }
 
     // bushes, rocks, stumps
     let tries = 0, n = 0;
-    while (n < 46 && tries++ < 800) if (add(rand() < 0.35 ? 'bush_berry' : 'bush', 3 + rand() * (W - 6), 3 + rand() * (H - 6), 1.3, 1)) n++;
+    while (n < 60 && tries++ < 2500) { const [tx, ty] = spot(); if (density(tx, ty) < 0.7 && add(rand() < 0.35 ? 'bush_berry' : 'bush', tx, ty, 1.0, 1)) n++; }
     tries = 0; n = 0;
-    while (n < 20 && tries++ < 600) if (add('rock', 3 + rand() * (W - 6), 3 + rand() * (H - 6), 1.4, 1)) n++;
+    while (n < 24 && tries++ < 2500) { const [tx, ty] = spot(); if (density(tx, ty) < 0.7 && add('rock', tx, ty, 1.1, 1)) n++; }
     tries = 0; n = 0;
-    while (n < 7 && tries++ < 400) if (add('stump', 3 + rand() * (W - 6), 3 + rand() * (H - 6), 1.3, 1)) n++;
+    while (n < 7 && tries++ < 1500) { const [tx, ty] = spot(); if (density(tx, ty) < 0.7 && add('stump', tx, ty, 1.0, 1)) n++; }
 
     // flowers & mushrooms (walk-through)
     const flowerKinds = ['flower_white', 'flower_yellow', 'flower_pink', 'flower_blue'];
@@ -204,11 +262,37 @@
       const o = Object.assign({ type, x, y }, extra || {});
       objects.push(o); objects.sort((a, b) => a.y - b.y);
       const f = FOOT[type];
-      if (f) insertRect({ x: x + f[0], y: y + f[1], w: f[2], h: f[3] });
+      if (f) { o.rect = { x: x + f[0], y: y + f[1], w: f[2], h: f[3] }; rects.push(o.rect); insertRect(o.rect); }
       return o;
     }
+    function removeObject(o) {
+      const i = objects.indexOf(o); if (i >= 0) objects.splice(i, 1);
+      const j = trees.indexOf(o); if (j >= 0) trees.splice(j, 1);
+      if (o.rect) {
+        const k = rects.indexOf(o.rect); if (k >= 0) rects.splice(k, 1);
+        for (const list of buckets.values()) { const m = list.indexOf(o.rect); if (m >= 0) list.splice(m, 1); }
+      }
+    }
+    // the nearest choppable thing within reach of (px, py), measured to its collision box
+    function choppableNear(px, py, reach) {
+      let best = null, bd = reach;
+      for (const o of objects) {
+        if (!CHOP[o.type] || !o.rect) continue;
+        const r = o.rect, dx = Math.max(r.x - px, 0, px - (r.x + r.w)), dy = Math.max(r.y - py, 0, py - (r.y + r.h));
+        const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = o; }
+      }
+      return best;
+    }
+    function livingNear(px, py, reach) {
+      for (const o of trees) {
+        if (!isLiving(o.type) || !o.rect) continue;
+        const r = o.rect, dx = Math.max(r.x - px, 0, px - (r.x + r.w)), dy = Math.max(r.y - py, 0, py - (r.y + r.h));
+        if (Math.hypot(dx, dy) < reach) return o;
+      }
+      return null;
+    }
 
-    return { W, H, T, ground, at, objects, flats, blocked, CAMP, evalCamp, addObject, camp: null,
+    return { W, H, T, ground, at, objects, flats, blocked, CAMP, evalCamp, addObject, removeObject, choppableNear, livingNear, CHOP, camp: null,
              spawn: { x: spawn.x * T + 16, y: spawn.y * T + 16 } };
   }
 
