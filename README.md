@@ -25,6 +25,8 @@ press **E** to build the fire.
 **Fishing:** stand at the water's edge facing the pond and press **E** to cast. Watch the bobber; when it
 dips and a **!** pops up, press **E** to hook the fish. Walking away or **Esc** reels the line in.
 
+**Cooking:** once the campfire is lit, stand next to it with a fish and press **E** to cook it on a stick and eat it.
+
 ## Layout
 
 - `game/` – the game (plain HTML5 canvas + JavaScript)

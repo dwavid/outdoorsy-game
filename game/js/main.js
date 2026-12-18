@@ -181,7 +181,7 @@
 
     // ---------------------------------------------------------- fishing
     // states: cast -> wait (random) -> bite (a short window to press E) -> reel -> caught.  Walking away reels in.
-    let fishing = null, fishCaught = 0;
+    let fishing = null, fishCaught = 0, meals = 0;
     const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
     const CATCH = [['Perch', 38], ['Bluegill', 26], ['Rainbow trout', 20], ['Largemouth bass', 11], ['Old boot', 5]];
     // where a cast would land: the first water ahead of him, then a little further out
@@ -281,6 +281,34 @@
       }
     }
 
+    // ---------------------------------------------------------- cooking: a fish on a stick over the campfire
+    const MEAL_LINES = ['Crispy skin, flaky inside. Perfect.', 'Smoky and delicious. Nothing beats a fish fresh from the pond.', 'That hits the spot.', 'Simple, hot and tasty. Camp life is good.'];
+    function cookFish() {
+      const dx = pit.x - player.x, dy = pit.y - player.y;
+      player.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+      startTask('Cooking your fish…', 3.4, () => {
+        fishCaught--; meals++; renderSteps(); updatePrompt();
+        toast(MEAL_LINES[(meals - 1) % MEAL_LINES.length], 3600);
+      }, { cook: true });
+    }
+    function drawCooking() {
+      if (!task || !task.cook || !pit) return;
+      const u = Math.min(1, task.t / task.secs), x = Math.round(pit.x - cam.x), y = Math.round(pit.y - cam.y);
+      const sy = y - 14 + Math.round(Math.sin(time * 5) * 0.4);
+      dot(x - 14, y - 12, 2, 12, '#5a3b22'); dot(x + 12, y - 12, 2, 12, '#5a3b22');          // two forked sticks
+      dot(x - 15, y - 13, 2, 2, '#5a3b22'); dot(x + 12, y - 13, 2, 2, '#5a3b22');
+      dot(x - 14, sy, 28, 2, '#8a6338'); dot(x - 14, sy, 28, 1, '#a97c45');                   // the spit
+      // the fish goes from silvery to golden to brown as it cooks
+      const body = u < 0.35 ? '#9fb4bc' : u < 0.7 ? '#d6a65a' : '#a8662c', belly = u < 0.35 ? '#e6eef0' : u < 0.7 ? '#f0cc7e' : '#c98a42';
+      dot(x - 6, sy - 3, 12, 5, body); dot(x - 6, sy + 1, 11, 1, belly);
+      dot(x + 6, sy - 2, 3, 3, body); dot(x + 8, sy - 4, 2, 7, body);                         // tail
+      dot(x - 5, sy - 2, 1, 1, '#1a1a1a');
+      if (u > 0.45) for (let i = 0; i < 3; i++) dot(x - 4 + i * 4, sy - 2 + (i % 2), 1, 1, '#6b3d1a');   // grill marks
+    }
+    function steam(dt) {
+      if (task && task.cook && pit && Math.random() < dt * 14) chipsFx.push({ x: pit.x - 6 + Math.random() * 12, y: pit.y - 18, vx: (Math.random() - 0.5) * 12, vy: -60 - Math.random() * 25, life: 0.45 + Math.random() * 0.3, c: Math.random() < 0.5 ? '#f2efe6' : '#d8d2c2' });
+    }
+
     function drawGlow(time) {
       const c = world.camp;
       if (!c) return;
@@ -307,7 +335,7 @@
       $('steps').innerHTML = labels.map((s, i) =>
         `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="box">${done[i] ? '✓' : i === now ? '›' : '·'}</span><span>${s}</span></li>`).join('') +
         (phase === 'done' ? '<li class="now"><span class="box">★</span><span>Camp is set. Time to relax.</span></li>' : '');
-      $('inv').innerHTML = `<span>Firewood <b>${wood}</b></span>` + (fishCaught ? `<span>Fish <b>${fishCaught}</b></span>` : '');
+      $('inv').innerHTML = `<span>Firewood <b>${wood}</b></span>` + (fishCaught ? `<span>Fish <b>${fishCaught}</b></span>` : '') + (meals ? `<span>Meals <b>${meals}</b></span>` : '');
     }
     let toastTimer = 0;
     function toast(msg, ms) {
@@ -350,11 +378,12 @@
         startTask('Building the fire…', 2.2, () => {
           pit.type = 'campfire'; pit.anim = true; world.camp = { x: pit.x, y: pit.y };
           phase = 'done'; renderSteps(); updatePrompt();
-          $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done.</span></div>';
+          $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done. Catch a fish at the pond and cook it here.</span></div>';
           $('check').classList.add('show'); setTimeout(hideCheck, 6000);
         });
         return;
       }
+      if (phase === 'done' && nearPit() && fishCaught > 0) { cookFish(); return; }
       const target = chopTarget();
       if (target) { chop(target); return; }
       const spot = phase === 'confirm' ? null : waterSpot();
@@ -381,6 +410,7 @@
       const p = $('prompt'); let html = '';
       if (task) html = '';
       else if (phase === 'fire' && nearPit()) html = wood >= WOOD_NEEDED ? '<kbd>E</kbd> Build the fire' : `Need ${WOOD_NEEDED} firewood for the fire (you have ${wood})`;
+      else if (phase === 'done' && nearPit() && fishCaught > 0) html = '<kbd>E</kbd> Cook a fish over the fire';
       else if (chopTarget()) html = '<kbd>E</kbd> Chop for firewood';
       else if (fishing) html = fishing.state === 'bite' ? '<kbd>E</kbd> Hook it!' : fishing.state === 'wait' ? 'Waiting for a bite… &nbsp;·&nbsp; <kbd>E</kbd> Reel in' : '';
       else if (phase !== 'confirm' && waterSpot()) html = '<kbd>E</kbd> Cast a line';
@@ -390,7 +420,7 @@
       p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
     }
     function updateCamp(dt) {
-      updateFishing(dt);
+      updateFishing(dt); steam(dt);
       if (task) {
         task.t += dt;
         if (task.chop) {                                         // each swing: chips fly, the tree shudders, he swings his arms
@@ -431,7 +461,7 @@
       acc += dt; while (acc >= STEP) { update(STEP); acc -= STEP; }
       updateCamp(dt); updateChips(dt); updateCamera(dt, false);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-      drawWorld(time); drawGhost(time); drawGlow(time);
+      drawWorld(time); drawCooking(); drawGhost(time); drawGlow(time);
       if (usedControls && player.moving) moved += dt;
       if (moved > 4) hint.classList.add('hide');
       requestAnimationFrame(frame);
@@ -439,7 +469,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();
