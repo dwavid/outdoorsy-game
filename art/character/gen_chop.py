@@ -8,6 +8,7 @@ OW, OH, OX, OY = 48, 60, 6, 8          # new frame size, and where the old 36x52
 import gen2                              # builds standing frames at 36x52
 from gen2 import front, back, side, plaid, light, hx
 
+gen.RAMPS['haft'] = ['#7a5630', '#a97c45', '#cfa264', '#e6c488']   # lighter ash-wood handle
 ARM_PARTS = ('arm', 'hand')
 
 def line(a, b):
@@ -62,14 +63,27 @@ def axe(c, hand, end, side=1):
     bx, by = (-dy, dx) if (-dy) * side >= 0 else (dy, -dx)
     horiz = abs(dx) > abs(dy)
     for (x, y) in line((round(hand[0] - dx * 2), round(hand[1] - dy * 2)), end):
-        put_under(c, x, y, 'strap', 3, 'axe')
-        put_under(c, x, y + 1 if horiz else y, 'strap', 1, 'axe') if horiz else put_under(c, x + 1, y, 'strap', 1, 'axe')
+        put_under(c, x, y, 'haft', 2, 'axe')
+        put_under(c, x, y + 1, 'haft', 0, 'axe') if horiz else put_under(c, x + 1, y, 'haft', 0, 'axe')
     ex, ey = end
-    for b in range(0, 6):
-        lo = -1 - int(b * 0.5 + 0.5); hi = int(b * 0.5 + 0.5)
-        for a in range(lo, hi + 1):
-            x = round(ex + dx * a + bx * b); y = round(ey + dy * a + by * b)
-            c.put(x, y, 'metal', 0 if b == 0 else (3 if b >= 5 else (2 if b >= 3 else 1)), 'axe')
+    # head in local coords: a runs along the handle, b runs toward the cutting edge (negative b = the flat poll at the back)
+    def px(a, b, tone): c.put(round(ex + dx * a + bx * b), round(ey + dy * a + by * b), 'metal', tone, 'axe')
+    cells = {}
+    for b2 in range(-4, 14):                                      # half-pixel steps so rotated shapes have no holes
+        b = b2 / 2
+        if b <= 0:   lo, hi, tone = -1, 1, 1
+        elif b <= 2: lo, hi, tone = -1.5, 1, 2
+        else:        k = (b - 2) * 0.55; lo, hi, tone = -1.5 - k, 1 + k, 2
+        if b >= 6: tone = 3
+        a2 = int(lo * 2)
+        while a2 <= hi * 2:
+            a = a2 / 2; t = tone
+            if a2 == int(lo * 2) and 0 < b < 6: t = min(3, t + 1)
+            if a2 + 1 > hi * 2 and b > 0: t = max(1, t - 1)
+            cells[(round(ex + dx * a + bx * b), round(ey + dy * a + by * b))] = t
+            a2 += 1
+    for (x, y), t in cells.items(): c.put(x, y, 'metal', t, 'axe')
+    for a in (-1, 0): px(a, 0, 3)                                 # highlight where the handle enters the eye
 
 def finish(c): return gen.render(c, sy=gen2.SHADOW_Y + OY)
 
