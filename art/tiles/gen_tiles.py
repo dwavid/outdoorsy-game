@@ -257,9 +257,9 @@ def oak(seed=1, layout=0, ramp='leaf'):
 def pine(seed=2, tiers=None):
     w, h = 48, 100
     img = new(w, h); px = img.load()
-    trunk(px, 21, 26, 84, 94, 2, seed)
     cx = 23.5
     tiers = tiers or [(5, 34, 11), (20, 52, 15), (36, 70, 19), (52, 88, 22)]
+    trunk(px, 21, 26, min(84, tiers[-1][1] - 8), 94, 2, seed)   # trunk always reaches up under the lowest tier
     for ti, (ya, yb, hw) in enumerate(tiers):
         for y in range(ya, yb + 1):
             t = (y - ya) / (yb - ya)

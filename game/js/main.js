@@ -83,8 +83,9 @@
     function updateCamera(dt, snap) {
       const tx = Math.max(0, Math.min(W * T - VIEW_W, player.x - VIEW_W / 2));
       const ty = Math.max(0, Math.min(H * T - VIEW_H, player.y - VIEW_H / 2 - 10));
-      const k = snap ? 1 : 1 - Math.pow(0.0006, dt);
-      cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+      // follow rigidly and keep the camera on whole pixels: a smoothed, fractional camera makes every sprite
+      // round at a different moment, which reads as the whole scene wobbling
+      cam.x = Math.round(tx); cam.y = Math.round(ty);
     }
 
     // ---------------------------------------------------------- drawing
@@ -113,7 +114,7 @@
     function spr(name, x, y, alpha) {         // draw an object so its anchor lands on (x, y)
       const o = meta.objects[name];
       if (alpha < 1) ctx.globalAlpha = alpha;
-      ctx.drawImage(objsImg, o.x, o.y, o.w, o.h, Math.round(x - o.ax - cam.x), Math.round(y - o.ay - cam.y), o.w, o.h);
+      ctx.drawImage(objsImg, o.x, o.y, o.w, o.h, Math.round(x) - o.ax - cam.x, Math.round(y) - o.ay - cam.y, o.w, o.h);
       if (alpha < 1) ctx.globalAlpha = 1;
     }
     // leafy canopies fade out when he walks behind them, so he never disappears into the woods
@@ -165,7 +166,7 @@
     function drawPlayer() {
       const bob = task && task.chop && Math.floor(task.t / (task.hitEvery / 2)) % 2 ? -1 : 0;
       ctx.drawImage(playerImg, player.frame * FW, ROW[player.dir] * FH, FW, FH,
-        Math.round(player.x - FW / 2 - cam.x), Math.round(player.y - FOOT_Y - cam.y) + bob, FW, FH);
+        Math.round(player.x) - FW / 2 - cam.x, Math.round(player.y) - FOOT_Y - cam.y + bob, FW, FH);
     }
 
     function drawGlow(time) {
