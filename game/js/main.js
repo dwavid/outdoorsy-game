@@ -12,11 +12,11 @@
     const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not load ' + src)); i.src = src;
   });
 
-  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png')])
-    .then(([tiles, objs, playerImg]) => start(tiles, objs, playerImg))
+  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png'), load('assets/player_chop.png')])
+    .then(([tiles, objs, playerImg, chopImg]) => start(tiles, objs, playerImg, chopImg))
     .catch(e => { document.getElementById('msg').textContent = String(e); });
 
-  function start(tilesImg, objsImg, playerImg) {
+  function start(tilesImg, objsImg, playerImg, chopImg) {
     const world = window.buildWorld(1337);
     const { W, H } = world;
 
@@ -162,10 +162,19 @@
     function updateChips(dt) { for (const p of chipsFx) { p.life -= dt; p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt; } while (chipsFx.length && chipsFx[0].life <= 0) chipsFx.shift(); }
     function drawChips() { for (const p of chipsFx) { if (p.life <= 0) continue; ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x - cam.x), Math.round(p.y - cam.y), 2, 2); } }
 
+    // chopping has its own, larger frames (48x60) so the axe fits: wind-up, swing, impact, recover
+    const CW = 48, CH = 60, CFOOT = 52;
+    function chopFrame(task) {
+      const p = (task.t / task.hitEvery) % 1;               // a hit lands each time p wraps back to 0
+      return p < 0.06 ? 2 : p < 0.2 ? 3 : p < 0.55 ? 0 : p < 0.86 ? 1 : 2;
+    }
     function drawPlayer() {
-      const bob = task && task.chop && Math.floor(task.t / (task.hitEvery / 2)) % 2 ? -1 : 0;
-      ctx.drawImage(playerImg, player.frame * FW, ROW[player.dir] * FH, FW, FH,
-        Math.round(player.x) - FW / 2 - cam.x, Math.round(player.y) - FOOT_Y - cam.y + bob, FW, FH);
+      const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
+      if (task && task.chop) {
+        ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
+        return;
+      }
+      ctx.drawImage(playerImg, player.frame * FW, ROW[player.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
     }
 
     function drawGlow(time) {
@@ -279,7 +288,6 @@
             task.hits++; task.nextHit += task.hitEvery; o.shake = 0.18;
             burst(o.rect.x + o.rect.w / 2, o.rect.y - 6 - Math.random() * 12, true);
           }
-          player.frame = Math.floor(task.t / (task.hitEvery / 2)) % 2 ? 3 : 1;
         }
         $('pfill').style.width = Math.min(100, task.t / task.secs * 100) + '%';
         if (task.t >= task.secs) { const d = task.done; task = null; player.frame = 0; $('progress').classList.remove('show'); d(); }

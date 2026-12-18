@@ -1,0 +1,133 @@
+"""Chopping animation: 4 frames x 4 directions, 48x60 per frame (wider/taller than walking so the axe fits).
+Run:  python3 gen_chop.py <outdir>      (needs gen.py / gen2.py next to it)"""
+import sys, math
+from PIL import Image
+import gen
+from gen import RAMPS
+OW, OH, OX, OY = 48, 60, 6, 8          # new frame size, and where the old 36x52 frame sits inside it
+import gen2                              # builds standing frames at 36x52
+from gen2 import front, back, side, plaid, light, hx
+
+ARM_PARTS = ('arm', 'hand')
+
+def line(a, b):
+    (x0, y0), (x1, y1) = a, b
+    n = max(abs(x1 - x0), abs(y1 - y0), 1)
+    return [(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n)) for i in range(n + 1)]
+
+def base(fn, lean=(0, 0)):
+    c0 = fn(0)                                              # standing pose, built at the old size
+    gen.W, gen.H = OW, OH
+    if fn is side:                                           # the near arm hid part of the torso: put it back
+        tx0, tx1, ty0, ty1 = 14, 22, 24, 33
+        cx, cy, rx, ry = (tx0 + tx1 + 1) / 2, (ty0 + ty1 + 1) / 2, (tx1 - tx0 + 1) / 2, (ty1 - ty0 + 1) / 2
+        for y in range(ty0, ty1):
+            for x in range(tx0, tx1):
+                if (x, y) not in c0.px or c0.px[(x, y)][2] in ARM_PARTS:
+                    c0.put(x, y, plaid(1)(x, y), light(x, y, cx, cy, rx, ry, -0.45, 0.85), 'torso')
+    c = gen.Canvas()
+    for (x, y), (r, t, part) in c0.px.items():
+        if part in ARM_PARTS: continue
+        c.put(x + OX + lean[0], y + OY + lean[1], r, t, part)
+    # lean only the upper body: legs/boots stay planted
+    for (x, y), (r, t, part) in c0.px.items():
+        if part in ('legs', 'boots'): c.put(x + OX, y + OY, r, t, part)
+    return c
+
+HEAD = ('face', 'hair', 'beard', 'eye', 'brow', 'nose', 'mouth', 'blush', 'ear', 'neck')
+def put_under(c, x, y, r, t, part):
+    old = c.px.get((x, y))
+    if old and old[2] in HEAD: return                      # raised arms pass behind the head so the face stays readable
+    c.put(x, y, r, t, part)
+
+def arm(c, sh, hand, far=False, sleeve=0.55):
+    """a bent-free arm from shoulder to hand: plaid sleeve, then bare forearm (rolled sleeve), then fist"""
+    pts = line(sh, hand); n = len(pts)
+    pl = plaid(0)
+    for i, (x, y) in enumerate(pts):
+        f = i / max(1, n - 1)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                if abs(dx) + abs(dy) == 2 and f < 0.5: continue          # round the stamp
+                px, py = x + dx, y + dy
+                if f < sleeve:  ramp, part = pl(px, py), 'arm'
+                else:           ramp, part = 'skin', 'hand' if f > 0.85 else 'arm'
+                t = light(px, py, x, y, 2, 2, -0.9 if far else 0.0, 0.9)
+                if far: t = min(t, 2)
+                put_under(c, px, py, ramp, max(1, t), part)
+
+def axe(c, hand, end, side=1):
+    """handle from the hands to `end`; the head sits at the end, edge perpendicular to the handle on the `side` of x"""
+    dx, dy = end[0] - hand[0], end[1] - hand[1]; L = math.hypot(dx, dy) or 1; dx, dy = dx / L, dy / L
+    bx, by = (-dy, dx) if (-dy) * side >= 0 else (dy, -dx)
+    horiz = abs(dx) > abs(dy)
+    for (x, y) in line((round(hand[0] - dx * 2), round(hand[1] - dy * 2)), end):
+        put_under(c, x, y, 'strap', 3, 'axe')
+        put_under(c, x, y + 1 if horiz else y, 'strap', 1, 'axe') if horiz else put_under(c, x + 1, y, 'strap', 1, 'axe')
+    ex, ey = end
+    for b in range(0, 6):
+        lo = -1 - int(b * 0.5 + 0.5); hi = int(b * 0.5 + 0.5)
+        for a in range(lo, hi + 1):
+            x = round(ex + dx * a + bx * b); y = round(ey + dy * a + by * b)
+            c.put(x, y, 'metal', 0 if b == 0 else (3 if b >= 5 else (2 if b >= 3 else 1)), 'axe')
+
+def finish(c): return gen.render(c, sy=gen2.SHADOW_Y + OY)
+
+# --------------------------------------------------------------------------- side (facing right)
+SIDE = [
+    dict(h=(24, 22), e=(17, 6),  l=(-1, 0)),   # 0 wind-up: axe up behind the head
+    dict(h=(28, 22), e=(37, 10), l=(0, 0)),    # 1 swing: coming over the top
+    dict(h=(28, 35), e=(36, 28), l=(2, 1)),    # 2 impact: hands low, head forward, body committed
+    dict(h=(27, 31), e=(34, 22), l=(1, 0)),    # 3 recover
+]
+def side_frame(i):
+    s = SIDE[i]; c = base(side, s['l'])
+    sh = (22 + s['l'][0], 34 + s['l'][1]); h = s['h']; e = s['e']
+    arm(c, (sh[0] + 3, sh[1]), (h[0] - 2, h[1] + 1), far=True)
+    axe(c, h, e, 1)
+    arm(c, sh, h)
+    return finish(c)
+
+# --------------------------------------------------------------------------- front (facing the camera)
+FRONT = [
+    dict(h=(32, 29), e=(34, 11), l=(0, 0)),
+    dict(h=(32, 31), e=(37, 21), l=(0, 0)),
+    dict(h=(25, 37), e=(25, 47), l=(0, 1)),
+    dict(h=(31, 34), e=(35, 25), l=(0, 0)),
+]
+def front_frame(i):
+    s = FRONT[i]; c = base(front, s['l']); h = s['h']; e = s['e']; ly = s['l'][1]
+    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 4, h[1] + 1), far=True)
+    arm(c, (OX + 24, OY + 26 + ly), h)
+    axe(c, h, e, -1 if i != 2 else 1)
+    return finish(c)
+
+# --------------------------------------------------------------------------- back (facing away)
+BACK = [
+    dict(h=(32, 29), e=(34, 11), l=(0, 0)),
+    dict(h=(32, 31), e=(37, 21), l=(0, 0)),
+    dict(h=(29, 35), e=(33, 26), l=(0, -1)),
+    dict(h=(31, 34), e=(35, 25), l=(0, 0)),
+]
+def back_frame(i):
+    s = BACK[i]; c = base(back, s['l']); h = s['h']; e = s['e']; ly = s['l'][1]
+    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 4, h[1] + 1), far=True)
+    axe(c, h, e, -1)
+    arm(c, (OX + 24, OY + 26 + ly), h)
+    return finish(c)
+
+if __name__ == '__main__':
+    out = sys.argv[1]
+    frames = {'down': [front_frame(i) for i in range(4)], 'up': [back_frame(i) for i in range(4)],
+              'right': [side_frame(i) for i in range(4)]}
+    frames['left'] = [im.transpose(Image.FLIP_LEFT_RIGHT) for im in frames['right']]
+    order = ['down', 'left', 'right', 'up']
+    sheet = Image.new('RGBA', (OW * 4, OH * 4), (0, 0, 0, 0))
+    for r, d in enumerate(order):
+        for f in range(4): sheet.alpha_composite(frames[d][f], (f * OW, r * OH))
+    sheet.save(f'{out}/chop_sheet_1x.png')
+    S = 5; prev = Image.new('RGBA', (OW * S * 4 + 50, OH * S * 4 + 50), (90, 140, 70, 255))
+    for r, d in enumerate(order):
+        for f in range(4):
+            prev.alpha_composite(frames[d][f].resize((OW * S, OH * S), Image.NEAREST), (10 + f * (OW * S + 10), 10 + r * (OH * S + 10)))
+    prev.save(f'{out}/chop_preview.png'); print('ok')
