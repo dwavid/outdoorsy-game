@@ -224,17 +224,18 @@
 
     const reach = () => ({ x: player.x, y: player.y - 4 });
     const chopTarget = () => (task || phase === 'confirm') ? null : world.choppableNear(player.x, player.y - 4, 30);
+    const CHOP_SWING = 0.65;                                  // seconds per axe swing
     function chop(o) {
       const spec = world.CHOP[o.type];
       // face the thing he is chopping
       const r = o.rect, cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = cx - player.x, dy = cy - player.y;
       player.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
       const label = o.type.startsWith('log') ? 'Chopping up the log…' : 'Chopping the dead tree…';
-      startTask(label, spec.hits * 0.42, () => {
+      startTask(label, spec.hits * CHOP_SWING, () => {
         world.removeObject(o); world.addObject(spec.left, o.x, o.y);
         wood += spec.wood; renderSteps(); updatePrompt();
         toast(`+${spec.wood} firewood${wood >= WOOD_NEEDED ? ' (enough for a fire!)' : ''}`);
-      }, { chop: o, hitEvery: 0.42, nextHit: 0.42, hits: 0, grey: true });
+      }, { chop: o, hitEvery: CHOP_SWING, nextHit: CHOP_SWING, hits: 0, grey: true });
     }
     function interact() {
       if (task) return;

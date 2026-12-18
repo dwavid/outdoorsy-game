@@ -102,31 +102,46 @@ def side_frame(i):
     arm(c, sh, h)
     return finish(c)
 
-# --------------------------------------------------------------------------- front (facing the camera)
+# Facing the camera / facing away the axe swings in the plane toward (or away from) the viewer, so the head is seen
+# edge-on as a narrow block at the end of the handle, never as a sideways blade.
+def axe_ahead(c, hand, end, under_head=False):
+    dx, dy = end[0] - hand[0], end[1] - hand[1]; L = math.hypot(dx, dy) or 1; dx, dy = dx / L, dy / L
+    put = put_under if under_head else (lambda c, x, y, r, t, p: c.put(x, y, r, t, p))
+    for (x, y) in line(hand, end):
+        put_under(c, x, y, 'haft', 2, 'axe'); put_under(c, x + 1, y, 'haft', 0, 'axe')
+    ex, ey = end
+    for a in range(-5, 2):                                      # head, seen edge-on: narrow poll, flaring bit
+        half = 1 if a <= -2 else 2
+        for w in range(-half, half + 1):
+            x = round(ex + dx * a - dy * w); y = round(ey + dy * a + dx * w)
+            tone = 3 if w < 0 else (2 if w == 0 else 1)
+            if a >= 0: tone = 3 if w <= 0 else 2                 # bright cutting edge faces the tree
+            if a == -5: tone = 1                                 # poll cap
+            put(c, x, y, 'metal', tone, 'axe')
+
 FRONT = [
-    dict(h=(32, 29), e=(34, 11), l=(0, 0)),
-    dict(h=(32, 31), e=(37, 21), l=(0, 0)),
-    dict(h=(25, 37), e=(25, 47), l=(0, 1)),
-    dict(h=(31, 34), e=(35, 25), l=(0, 0)),
+    dict(h=(27, 30), e=(27, 5),  l=(0, 0)),     # wind-up: axe straight up behind the head
+    dict(h=(27, 30), e=(27, 8),  l=(0, 0)),     # swing: coming forward over the top
+    dict(h=(25, 38), e=(25, 47), l=(0, 1)),     # impact: pointing at the viewer, low
+    dict(h=(28, 32), e=(28, 8), l=(0, 0)),     # recover: coming back up
 ]
 def front_frame(i):
     s = FRONT[i]; c = base(front, s['l']); h = s['h']; e = s['e']; ly = s['l'][1]
-    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 4, h[1] + 1), far=True)
+    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 2, h[1] + 1), far=True)
+    axe_ahead(c, h, e)
     arm(c, (OX + 24, OY + 26 + ly), h)
-    axe(c, h, e, -1 if i != 2 else 1)
     return finish(c)
 
-# --------------------------------------------------------------------------- back (facing away)
 BACK = [
-    dict(h=(32, 29), e=(34, 11), l=(0, 0)),
-    dict(h=(32, 31), e=(37, 21), l=(0, 0)),
-    dict(h=(29, 35), e=(33, 26), l=(0, -1)),
-    dict(h=(31, 34), e=(35, 25), l=(0, 0)),
+    dict(h=(27, 30), e=(27, 5),  l=(0, 0)),
+    dict(h=(27, 30), e=(27, 8),  l=(0, 0)),
+    dict(h=(25, 36), e=None,     l=(0, -1)),    # impact: axe is out in front of him, hidden by his body
+    dict(h=(28, 32), e=(28, 8), l=(0, 0)),
 ]
 def back_frame(i):
     s = BACK[i]; c = base(back, s['l']); h = s['h']; e = s['e']; ly = s['l'][1]
-    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 4, h[1] + 1), far=True)
-    axe(c, h, e, -1)
+    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 2, h[1] + 1), far=True)
+    if e: axe_ahead(c, h, e, under_head=True)
     arm(c, (OX + 24, OY + 26 + ly), h)
     return finish(c)
 
