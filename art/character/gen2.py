@@ -61,16 +61,23 @@ def back(f):
     # backpack covering the back
     px0, px1, py0, py1 = tx0+1, tx1-1, ty0+1, ty0+8
     rect(c, px0, py0, px1, py1, 'pack', 'pack', strength=0.8)
+    for x in range(px0+1, px1, 2): c.put(x, py0+1, 'pack', 3, 'pack')       # stitching
     for x in range(px0, px1+1):
-        c.put(x, py0+3, 'pack', 0, 'pack')                 # flap line
-        c.put(x, py0+4, 'pack', 3 if x%2 else 2, 'pack')
-    rect(c, px0, py0+5, px0+1, py1, 'pack', 'pack', bias=-0.5, strength=0.5)     # side pockets
+        c.put(x, py0+4, 'pack', 0, 'pack')                                   # flap edge
+        c.put(x, py0+3, 'pack', 2 if x%2 else 3, 'pack')                     # flap lip
+    rect(c, px0, py0+5, px0+1, py1, 'pack', 'pack', bias=-0.5, strength=0.5)  # side pockets
     rect(c, px1-1, py0+5, px1, py1, 'pack', 'pack', bias=-0.5, strength=0.5)
-    for yy in (py0+2,):
-        c.put(cx-1, py0+4, 'strap', 3, 'pack'); c.put(cx, py0+4, 'strap', 3, 'pack')   # buckle
-    # bedroll on top
-    rect(c, px0-1, py0-1, px1+1, py0+1, 'strap', 'bedroll', strength=0.9)
-    for x in range(px0, px1+1, 3): c.put(x, py0, 'strap', 1, 'bedroll')
+    for sx in (px0+3, px1-3):                                                # buckle straps
+        for y in range(py0+1, py0+5): c.put(sx, y, 'strap', 2, 'pack')
+        c.put(sx, py0+4, 'metal', 3, 'pack')
+    # rolled sleeping mat on top, tied with two straps
+    rect(c, px0-1, py0-2, px1+1, py0, 'roll', 'bedroll', strength=0.9)
+    c.put(px0-1, py0-1, 'roll', 3, 'bedroll'); c.put(px1+1, py0-1, 'roll', 0, 'bedroll')
+    for sx in (px0+2, px1-2):
+        for y in range(py0-2, py0+1): c.put(sx, y, 'strap', 1 if y==py0 else 2, 'bedroll')
+    # tin cup clipped to the right pocket
+    rect(c, px1-1, py0+5, px1, py0+7, 'metal', 'cup', strength=0.9, round_=False)
+    c.put(px1-1, py0+5, 'metal', 3, 'cup'); c.put(px1, py0+7, 'metal', 0, 'cup')
     # belt back
     for x in range(tx0, tx1+1):
         c.put(x, ty1+1, 'belt', 1 if x%3 else 2, 'belt')
@@ -82,9 +89,9 @@ def back(f):
 # ---------------------------------------------------------------- side view (facing right)
 SIDE_FRAMES = [
     dict(ns=0, fs=0, nl=0, fl=0, sw=0, bob=0),
-    dict(ns=3, fs=-3, nl=0, fl=1, sw=-3, bob=0),
+    dict(ns=3, fs=-3, nl=0, fl=1, sw=-4, bob=0),
     dict(ns=0, fs=0, nl=0, fl=2, sw=0, bob=1),
-    dict(ns=-3, fs=3, nl=1, fl=0, sw=3, bob=0),
+    dict(ns=-3, fs=3, nl=1, fl=0, sw=4, bob=0),
 ]
 
 def side(f):
@@ -140,15 +147,25 @@ def side(f):
     leg(c, 18, fr['ns'], fr['nl'], False)
     # ---- backpack (behind torso, to the left)
     px0, px1 = 9, 14
-    rect(c, px0, ty0+1, px1, ty0+11, 'pack', 'pack', strength=0.8)
+    rect(c, px0, ty0+2, px1, ty0+12, 'pack', 'pack', strength=0.8)
+    for y in range(ty0+3, ty0+12, 2): c.put(px0+1, y, 'pack', 3, 'pack')       # stitching
     for x in range(px0, px1+1):
-        c.put(x, ty0+5, 'pack', 0, 'pack'); c.put(x, ty0+6, 'pack', 3 if x%2 else 2, 'pack')
-    rect(c, px0-1, ty0-1, px1, ty0+1, 'strap', 'bedroll', strength=0.9)
-    for x in range(px0, px1+1, 3): c.put(x, ty0, 'strap', 1, 'bedroll')
-    rect(c, px0-1, ty0+8, px0, ty0+12, 'pack', 'pack', bias=-0.6, strength=0.5)
+        c.put(x, ty0+6, 'pack', 0, 'pack'); c.put(x, ty0+5, 'pack', 3 if x%2 else 2, 'pack')   # flap
+    for y in range(ty0+2, ty0+7): c.put(px0+3, y, 'strap', 2, 'pack')            # buckle strap
+    c.put(px0+3, ty0+6, 'metal', 3, 'pack')
+    rect(c, px0, ty0+8, px0+4, ty0+11, 'pack', 'pack', bias=-0.5, strength=0.5)   # side pocket
+    for x in range(px0, px0+5): c.put(x, ty0+8, 'pack', 3, 'pack')
+    # rolled sleeping mat on top
+    rect(c, px0-1, ty0-1, px1, ty0+1, 'roll', 'bedroll', strength=0.9)
+    c.put(px0-1, ty0, 'roll', 3, 'bedroll')
+    for sx in (px0+1, px1-2):
+        for y in range(ty0-1, ty0+2): c.put(sx, y, 'strap', 1 if y==ty0+1 else 2, 'bedroll')
+    # tin cup hanging off the back
+    rect(c, px0-2, ty0+8, px0-1, ty0+10, 'metal', 'cup', strength=0.9, round_=False)
+    c.put(px0-2, ty0+8, 'metal', 3, 'cup'); c.put(px0-1, ty0+10, 'metal', 0, 'cup')
     # ---- torso (side: narrow)
     tx0, tx1 = 14, 22
-    rect(c, tx0, ty0, tx1, ty1, plaid(1), 'torso', strength=0.85)
+    rect(c, tx0, ty0, tx1, ty1, plaid(1), 'torso', bias=-0.45, strength=0.85)
     for y in range(ty0, ty1):
         c.put(tx1, y, 'oshirt', 1, 'placket')                     # front edge of shirt
         c.put(tx1-1, y, 'gshirt', 1, 'placket') if y > ty0+1 else None
@@ -167,29 +184,24 @@ def side(f):
     # ear
     for y in (hy_, hy_+1, hy_+2):
         c.put(hx_-1, y, 'skin', 1 if y!=hy_+1 else 0, 'ear'); c.put(hx_, y, 'skin', 2, 'ear')
-    bt_ = p['beardTop']
-    # beard: jaw from sideburn to chin; thicker at the chin
-    for y in range(hy_-2, hy_+int(ry)+4):
+    bt_ = p['beardTop'] + 1
+    for y in range(hy_, hy_+int(ry)+4):
         for x in range(hx_-rx, hx_+rx+3):
-            inside = ((x+0.5-hx_)/(rx+0.9))**2 + ((y+0.5-hy_)/(ry+0.9))**2 <= 1
+            inside = ((x+0.5-hx_)/(rx+0.5))**2 + ((y+0.5-hy_)/(ry+0.5))**2 <= 1
             if not inside: continue
-            front_x = x - hx_
-            if y < bt_ - (2 if front_x < -3 else 0): continue
-            if front_x < -4: continue
-            if y < bt_ and front_x > -3 and front_x < 2: pass
-            elif y < bt_: continue
-            if y == bt_+p['mouthDy'] and front_x >= rx-3: c.put(x,y,'skin',0,'mouth'); continue
-            if y == bt_+p['mouthDy']-1 and front_x >= rx-3 and front_x < rx+1:
+            fx = x - hx_
+            if fx < -4: continue
+            if fx < -1 and y < hy_+3: continue        # sideburn starts below the ear
+            if fx >= -1 and y < bt_: continue
+            if y == bt_+p['mouthDy'] and fx >= rx-3: c.put(x,y,'skin',0,'mouth'); continue
+            if y == bt_+p['mouthDy']-1 and fx >= rx-3 and fx < rx+1:
                 c.put(x,y,'beard',1,'beard'); continue
-            if y == bt_ and front_x >= rx-3: continue   # cheek skin under the eye
-            tt = light(x,y,hx_,hy_+1,rx+1,ry+1,-0.35,0.8)
+            if y == bt_ and fx >= rx-3: continue      # cheek skin under the eye
+            tt = light(x,y,hx_,hy_+1,rx+1,ry+1,-0.2,0.8)
             if (x*7+y*13)%11==0: tt -= 1
             if (x*5+y*3)%13==0: tt += 1
+            if y < bt_+2 and fx < 1: tt = min(tt,1)   # shadow under the ear
             c.put(x,y,'beard',tt,'beard')
-    # beard bulges 1px past the face at the chin
-    for y in range(bt_+2, bt_+5):
-        for x in range(hx_+rx-2, hx_+rx+2):
-            if (x,y) in c.px and c.px[(x,y)][2]=='beard': pass
     # nose
     c.put(hx_+rx, bt_-3, 'skin', 2, 'nose'); c.put(hx_+rx, bt_-2, 'skin', 3, 'nose'); c.put(hx_+rx-1, bt_-2, 'skin', 2, 'nose')
     # eye + brow

@@ -17,6 +17,8 @@ RAMPS = {
  'pack':   ['#2a2a1a','#4a4a26','#6a6a36','#8c8c4a'],
  'white':  ['#9a948f','#d0c9c0','#ece6dc','#ffffff'],
  'dark':   ['#120a0a','#120a0a','#120a0a','#120a0a'],
+ 'roll':   ['#1f2f35','#36505a','#52737c','#7fa0a6'],
+ 'metal':  ['#34373d','#656a74','#a1a7b0','#dce1e7'],
 }
 BAYER = [[0,2],[3,1]]
 
@@ -133,6 +135,8 @@ def build(p):
         # pack sides peeking behind torso
         rect(c, tx0-2, ty0+1, tx0-1, ty0+9, 'pack', 'packside', strength=0.7)
         rect(c, tx1+1, ty0+1, tx1+2, ty0+9, 'pack', 'packside', strength=0.7)
+        rect(c, tx0-2, ty0-2, tx0+1, ty0, 'roll', 'packside', strength=0.9)
+        rect(c, tx1-1, ty0-2, tx1+2, ty0, 'roll', 'packside', strength=0.9)
     # ---------- neck ----------
     for x in range(cx-2, cx+2):
         c.put(x, ty0-1, 'skin', 0, 'neck')
