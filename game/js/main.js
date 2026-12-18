@@ -53,8 +53,10 @@
 
     function tryMove(dx, dy) {
       const bx = player.x - HB.w / 2, by = player.y - HB.h + 1;
-      if (dx && !world.blocked(bx + dx, by, HB.w, HB.h)) player.x += dx;
-      if (dy && !world.blocked(player.x - HB.w / 2, by + dy, HB.w, HB.h)) player.y += dy;
+      // if something (a fresh stump, say) ended up under his feet, let him walk out of it rather than get wedged
+      const stuck = world.blocked(bx, by, HB.w, HB.h);
+      if (dx && (stuck || !world.blocked(bx + dx, by, HB.w, HB.h))) player.x += dx;
+      if (dy && (stuck || !world.blocked(player.x - HB.w / 2, by + dy, HB.w, HB.h))) player.y += dy;
     }
 
     function update(dt) {
@@ -63,15 +65,12 @@
       if (task) { vx = 0; vy = 0; }
       player.moving = vx !== 0 || vy !== 0;
       if (player.moving) {
-        if (vx && vy) { vx *= Math.SQRT1_2; vy *= Math.SQRT1_2; }
         const run = held.has('run');
-        const speed = run ? 104 : 68;
+        // whole-pixel steps on a fixed 60Hz tick: the same distance every tick, so scrolling never stutters
+        const px = run ? 2 : 1;
         // face the most recently pressed direction that is still held
         player.dir = held.has(lastDir) ? lastDir : (vy < 0 ? 'up' : vy > 0 ? 'down' : vx < 0 ? 'left' : 'right');
-        const sx = vx * speed * dt, sy = vy * speed * dt;
-        // move in small steps so fast frames never tunnel through thin obstacles
-        const n = Math.max(1, Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)) / 2));
-        for (let i = 0; i < n; i++) tryMove(sx / n, sy / n);
+        for (let i = 0; i < px; i++) tryMove(Math.sign(vx), Math.sign(vy));
         player.t += dt;
         const stepTime = run ? 0.09 : 0.14;
         player.frame = Math.floor(player.t / stepTime) % 4;
@@ -307,9 +306,11 @@
     const hint = document.getElementById('hint');
     let last = performance.now(), time = 0, moved = 0;
     updateCamera(0, true);
+    const STEP = 1 / 60; let acc = 0;
     function frame(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
-      update(dt); updateCamp(dt); updateChips(dt); updateCamera(dt, false);
+      acc += dt; while (acc >= STEP) { update(STEP); acc -= STEP; }
+      updateCamp(dt); updateChips(dt); updateCamera(dt, false);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       drawWorld(time); drawGhost(time); drawGlow(time);
       if (usedControls && player.moving) moved += dt;
