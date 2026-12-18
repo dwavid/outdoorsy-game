@@ -53,7 +53,7 @@
       }
     }
     pond(23, 23, 8.5, 5.5, 1.0);
-    pond(61, 43, 4, 3, 3.1);
+    pond(65, 43, 10, 4.8, 3.1);   // the little pond stretches east along the trail
     // tidy: no lonely water tiles / single-tile land nooks (keeps the autotiling clean)
     for (let pass = 0; pass < 3; pass++) {
       for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {

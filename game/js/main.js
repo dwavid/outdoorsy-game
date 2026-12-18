@@ -12,11 +12,11 @@
     const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not load ' + src)); i.src = src;
   });
 
-  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png'), load('assets/player_chop.png')])
-    .then(([tiles, objs, playerImg, chopImg]) => start(tiles, objs, playerImg, chopImg))
+  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png'), load('assets/player_chop.png'), load('assets/player_fish.png')])
+    .then(([tiles, objs, playerImg, chopImg, fishImg]) => start(tiles, objs, playerImg, chopImg, fishImg))
     .catch(e => { document.getElementById('msg').textContent = String(e); });
 
-  function start(tilesImg, objsImg, playerImg, chopImg) {
+  function start(tilesImg, objsImg, playerImg, chopImg, fishImg) {
     const world = window.buildWorld(1337);
     const { W, H } = world;
 
@@ -37,7 +37,7 @@
       if (KEYS[e.code]) { e.preventDefault(); if (!held.has(KEYS[e.code])) lastDir = KEYS[e.code]; held.add(KEYS[e.code]); usedControls = true; }
       else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add('run');
       else if ((e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); interact(); }
-      else if (e.code === 'Escape') cancelCheck();
+      else if (e.code === 'Escape') { if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
     });
     window.addEventListener('keyup', e => {
       if (KEYS[e.code]) held.delete(KEYS[e.code]);
@@ -62,7 +62,8 @@
     function update(dt) {
       let vx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
       let vy = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
-      if (task) { vx = 0; vy = 0; }
+      if (fishing && (vx || vy)) stopFishing();            // walking away reels the line in
+      if (task || fishing) { vx = 0; vy = 0; }
       player.moving = vx !== 0 || vy !== 0;
       if (player.moving) {
         const run = held.has('run');
@@ -170,11 +171,114 @@
     }
     function drawPlayer() {
       const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
+      if (fishing) { drawFishing(px, py); return; }
       if (task && task.chop) {
         ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
         return;
       }
       ctx.drawImage(playerImg, player.frame * FW, ROW[player.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
+    }
+
+    // ---------------------------------------------------------- fishing
+    // states: cast -> wait (random) -> bite (a short window to press E) -> reel -> caught.  Walking away reels in.
+    let fishing = null, fishCaught = 0;
+    const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const CATCH = [['Perch', 38], ['Bluegill', 26], ['Rainbow trout', 20], ['Largemouth bass', 11], ['Old boot', 5]];
+    // where a cast would land: the first water ahead of him, then a little further out
+    function waterSpot() {
+      if (task || fishing) return null;
+      const [dx, dy] = DIRV[player.dir], sx = player.x, sy = player.y - 4;
+      for (let d = 10; d <= 40; d += 3) {
+        if (world.at(Math.floor((sx + dx * d) / T), Math.floor((sy + dy * d) / T)) !== 1) continue;
+        let far = d;
+        for (let e = d + 3; e <= d + 22; e += 3) if (world.at(Math.floor((sx + dx * e) / T), Math.floor((sy + dy * e) / T)) === 1) far = e;
+        return { x: Math.round(sx + dx * far), y: Math.round(sy + dy * far) };
+      }
+      return null;
+    }
+    function startFishing(spot) {
+      fishing = { state: 'cast', t: 0, bx: spot.x, by: spot.y, wait: 2.5 + Math.random() * 4.5, nib: 0, nextNib: 1 + Math.random() * 1.5 };
+      hideCheck(); updatePrompt();
+    }
+    function stopFishing(msg) { fishing = null; if (msg) toast(msg); updatePrompt(); }
+    function fishAction() {
+      const f = fishing;
+      if (f.state === 'bite') {
+        let r = Math.random() * 100, pick = CATCH[0];
+        for (const c of CATCH) { if ((r -= c[1]) < 0) { pick = c; break; } }
+        f.state = 'reel'; f.t = 0; f.catch = pick[0]; splash(f.bx, f.by);
+      } else if (f.state === 'wait') stopFishing('You reel in the line. Nothing yet.');
+    }
+    function splash(x, y) { for (let i = 0; i < 8; i++) chipsFx.push({ x, y, vx: (Math.random() - 0.5) * 70, vy: -50 - Math.random() * 50, life: 0.4 + Math.random() * 0.25, c: i % 2 ? '#dff1f5' : '#a9d4e0' }); }
+    function updateFishing(dt) {
+      const f = fishing; if (!f) return;
+      f.t += dt;
+      if (f.state === 'cast' && f.t >= 0.65) { f.state = 'wait'; f.t = 0; splash(f.bx, f.by); updatePrompt(); }
+      else if (f.state === 'wait') {
+        if (f.nib > 0) f.nib -= dt;
+        if (f.t > f.nextNib && f.t < f.wait - 0.6) { f.nib = 0.22; f.nextNib = f.t + 0.9 + Math.random() * 1.6; }   // little nibbles keep you watching
+        if (f.t >= f.wait) { f.state = 'bite'; f.t = 0; splash(f.bx, f.by); updatePrompt(); }
+      } else if (f.state === 'bite' && f.t >= 1.0) stopFishing('It got away…');
+      else if (f.state === 'reel' && f.t >= 0.85) {
+        const what = f.catch; fishing = null;
+        if (what === 'Old boot') toast('You reeled in an old boot. Better luck next time.', 3200);
+        else { fishCaught++; renderSteps(); toast(`You caught a ${what}!`, 3000); }
+        updatePrompt();
+      }
+    }
+    // rod hand/tip positions in the 48x60 fishing frames (facing right; left is mirrored); [hand, tip] per pose: cast, hold, reel
+    const ROD = {
+      right: [[[27, 30], [16, 9]], [[31, 35], [50, 25]], [[29, 31], [44, 12]]],
+      down:  [[[33, 30], [36, 12]], [[31, 37], [37, 52]], [[32, 33], [38, 19]]],
+      up:    [[[33, 30], [34, 12]], [[31, 37], [35, 23]], [[32, 33], [35, 15]]],
+    };
+    const dot = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+    function pline(x0, y0, x1, y1, c, sag) {                   // pixel line, optionally drooping in the middle
+      const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+      ctx.fillStyle = c;
+      for (let i = 0; i <= n; i++) { const t = i / n; ctx.fillRect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t + (sag || 0) * 4 * t * (1 - t)), 1, 1); }
+    }
+    function drawFishing(px, py) {
+      const f = fishing, d = player.dir;
+      const pose = f.state === 'reel' ? 2 : (f.state === 'cast' && f.t < 0.3) ? 0 : 1;
+      const mirror = d === 'left', key = mirror ? 'right' : d;
+      const [hnd, tip] = ROD[key][pose];
+      const X = x => px - 24 + (mirror ? 48 - x : x), Y = y => py - 52 + y;
+      let tx = X(tip[0]), ty = Y(tip[1]);
+      if (f.state === 'bite') ty += (Math.floor(time * 20) % 2) * 2 - 1;       // rod tip shakes
+      const hx = X(hnd[0]), hy = Y(hnd[1]);
+      const rod = () => { pline(hx, hy + 1, tx, ty + 1, '#6b4a2a'); pline(hx, hy, tx, ty, '#cfa264'); };
+      if (d === 'up') rod();                                                   // facing away: the rod is out in front of him, behind his body
+      const row = ROW[d], col = pose;
+      ctx.drawImage(fishImg, col * CW, row * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
+      if (d !== 'up') rod();
+      // line and bobber
+      let bx = f.bx - cam.x, by = f.by - cam.y;
+      const bob = f.state === 'wait' ? (f.nib > 0 ? 1 : Math.floor(time * 1.6) % 2 ? 0 : 0) : f.state === 'bite' ? 2 : 0;
+      if (f.state === 'cast') {
+        if (f.t < 0.3) return;
+        const u = Math.min(1, (f.t - 0.3) / 0.35); bx = tx + (bx - tx) * u; by = ty + (by - ty) * u - Math.sin(u * Math.PI) * 16;
+      } else if (f.state === 'reel') {
+        const u = Math.min(1, f.t / 0.85); bx = bx + (tx - bx) * u; by = by + (ty - by) * u - Math.sin(u * Math.PI) * 10;
+      }
+      pline(tx, ty, bx, by + bob, 'rgba(240,236,220,0.85)', f.state === 'wait' || f.state === 'cast' ? 7 : 2);
+      const water = f.state === 'wait' || f.state === 'bite';
+      if (water) {                                                              // ripples on the water
+        const r = f.state === 'bite' ? (time * 14) % 8 : (time * 2.2) % 6, a = 1 - r / (f.state === 'bite' ? 8 : 6);
+        ctx.strokeStyle = `rgba(225,245,250,${0.6 * a})`; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(Math.round(bx) + 0.5, Math.round(by) + 3.5, 3 + r * 1.4, 1.5 + r * 0.6, 0, 0, 7); ctx.stroke();
+      }
+      if (f.state === 'reel' && f.t > 0.4) {                                    // the catch, dangling on the line
+        const boot = f.catch === 'Old boot';
+        dot(bx - 3, by + 1, 7, 3, boot ? '#4b3425' : '#9fb4bc'); dot(bx - 3, by + 3, 6, 1, boot ? '#30211a' : '#e9a24a');
+        dot(bx + 4, by + 1, 2, 3, boot ? '#4b3425' : '#7f98a2'); if (!boot) dot(bx - 2, by + 1, 1, 1, '#1a1a1a');
+      } else {
+        dot(bx - 1, by - 2 + bob, 3, 2, '#d8402e'); if (f.state !== 'bite') dot(bx - 1, by + bob, 3, 1, '#f2efe6');   // bobber (dunked on a bite)
+      }
+      if (f.state === 'bite') {                                                 // "!" bubble: press E now
+        const bxx = px - 4, byy = py - 66;
+        dot(bxx - 1, byy - 1, 9, 12, '#2a1d12'); dot(bxx, byy, 7, 10, '#fff4cf'); dot(bxx + 3, byy + 1, 1, 5, '#c0392b'); dot(bxx + 3, byy + 7, 1, 1, '#c0392b');
+      }
     }
 
     function drawGlow(time) {
@@ -203,7 +307,7 @@
       $('steps').innerHTML = labels.map((s, i) =>
         `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="box">${done[i] ? '✓' : i === now ? '›' : '·'}</span><span>${s}</span></li>`).join('') +
         (phase === 'done' ? '<li class="now"><span class="box">★</span><span>Camp is set. Time to relax.</span></li>' : '');
-      $('inv').innerHTML = `<span>Firewood</span><b>${wood}</b>`;
+      $('inv').innerHTML = `<span>Firewood <b>${wood}</b></span>` + (fishCaught ? `<span>Fish <b>${fishCaught}</b></span>` : '');
     }
     let toastTimer = 0;
     function toast(msg, ms) {
@@ -239,6 +343,7 @@
     }
     function interact() {
       if (task) return;
+      if (fishing) { fishAction(); return; }
       if (phase === 'fire' && nearPit()) {
         if (wood < WOOD_NEEDED) { toast(`You need ${WOOD_NEEDED} firewood for the fire. You have ${wood}.`, 3200); return; }
         wood -= WOOD_NEEDED; phase = 'light'; renderSteps();
@@ -252,6 +357,8 @@
       }
       const target = chopTarget();
       if (target) { chop(target); return; }
+      const spot = phase === 'confirm' ? null : waterSpot();
+      if (spot) { startFishing(spot); return; }
       if (phase !== 'confirm' && world.livingNear(player.x, player.y - 4, 26)) toast('That tree is alive. Look for dead, leaning or fallen wood to chop.', 3200);
       if (phase === 'search' || phase === 'confirm') {
         if (phase === 'confirm' && check && check.ok) {
@@ -275,12 +382,15 @@
       if (task) html = '';
       else if (phase === 'fire' && nearPit()) html = wood >= WOOD_NEEDED ? '<kbd>E</kbd> Build the fire' : `Need ${WOOD_NEEDED} firewood for the fire (you have ${wood})`;
       else if (chopTarget()) html = '<kbd>E</kbd> Chop for firewood';
+      else if (fishing) html = fishing.state === 'bite' ? '<kbd>E</kbd> Hook it!' : fishing.state === 'wait' ? 'Waiting for a bite… &nbsp;·&nbsp; <kbd>E</kbd> Reel in' : '';
+      else if (phase !== 'confirm' && waterSpot()) html = '<kbd>E</kbd> Cast a line';
       else if (phase === 'search') html = '<kbd>E</kbd> Check this spot for camping';
       else if (phase === 'confirm') html = '<kbd>E</kbd> Make camp here &nbsp;·&nbsp; <kbd>Esc</kbd> Cancel';
       else if (phase === 'fire') html = wood >= WOOD_NEEDED ? 'Walk over to the fire pit' : 'Chop dead, leaning or fallen wood for the fire';
       p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
     }
     function updateCamp(dt) {
+      updateFishing(dt);
       if (task) {
         task.t += dt;
         if (task.chop) {                                         // each swing: chips fly, the tree shudders, he swings his arms
@@ -329,7 +439,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();
