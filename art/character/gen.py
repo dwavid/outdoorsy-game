@@ -35,7 +35,7 @@ def light(x,y,cx,cy,rx,ry,bias=0.0, strength=1.0):
     dx=(x-cx)/max(rx,0.5); dy=(y-cy)/max(ry,0.5)
     v = 1.6 - (dx*0.75 + dy*0.95)*strength + bias
     b = BAYER[y%2][x%2]/4.0 - 0.375
-    return int(math.floor(v + b*0.42))
+    return int(math.floor(v))   # no dithering: clean tone bands
 
 def ellipse(c, cx, cy, rx, ry, ramp, part, bias=0.0, cond=None, strength=1.0):
     for y in range(int(cy-ry-1), int(cy+ry+2)):
@@ -170,8 +170,8 @@ def build(p):
             if y == bt and side < 3.5 and not p['mustache']: continue
             t = light(x, y, hx_, hy_+1, rx+ex, ry+ex, bias=-0.35, strength=0.8)
             # fur-like texture: occasional dark flecks
-            if (x*7 + y*13) % 11 == 0: t -= 1
-            if (x*5 + y*3) % 13 == 0: t += 1
+            if False: t -= 1
+            if False: t += 1
             c.put(x,y,'beard',t,'beard')
     # nose
     c.put(hx_, bt-2, 'skin', 1, 'nose'); c.put(hx_, bt-1, 'skin', 1, 'nose') if p['noseTall'] else None
@@ -210,8 +210,8 @@ def build(p):
     # hair texture strands
     for (x,y),(r,t,part) in list(c.px.items()):
         if part=='hair':
-            if (x*3 + y*5) % 9 == 0: c.put(x,y,'hair',t-1,'hair')
-            elif (x + y*2) % 11 == 0: c.put(x,y,'hair',t+1,'hair')
+            if False: c.put(x,y,'hair',t-1,'hair')
+            elif False: c.put(x,y,'hair',t+1,'hair')
     # hair tufts
     for (x,y) in p.get('tufts',[]):
         c.put(hx_+x, hy_-ry-1+y, 'hair', 2, 'hair')

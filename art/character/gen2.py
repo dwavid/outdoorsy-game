@@ -45,13 +45,13 @@ def back(f):
             c.put(x,y,pl(x,y),tt,'torso')
         elif part in ('face','eye','brow','nose','mouth','blush'):
             tt = light(x,y,hx_,hy_-1,rx+1,ry+0.9,0,0.9)
-            if (x*3+y*5)%9==0: tt -= 1
+            if False: tt -= 1
             c.put(x,y,'hair',tt,'hair')
         elif part == 'beard':
             side = abs(x+0.5-hx_)
             if y < hy_+3 or side < rx*0.45:
                 tt = light(x,y,hx_,hy_-1,rx+1,ry+0.9,0,0.9)
-                if (x*3+y*5)%9==0: tt -= 1
+                if False: tt -= 1
                 c.put(x,y,'hair',tt,'hair')
     # nape: hair down to hy+3 across the back of the head
     for y in range(hy_, hy_+4):
@@ -198,8 +198,8 @@ def side(f):
                 c.put(x,y,'beard',1,'beard'); continue
             if y == bt_ and fx >= rx-3: continue      # cheek skin under the eye
             tt = light(x,y,hx_,hy_+1,rx+1,ry+1,-0.2,0.8)
-            if (x*7+y*13)%11==0: tt -= 1
-            if (x*5+y*3)%13==0: tt += 1
+            if False: tt -= 1
+            if False: tt += 1
             if y < bt_+2 and fx < 1: tt = min(tt,1)   # shadow under the ear
             c.put(x,y,'beard',tt,'beard')
     # nose
@@ -218,8 +218,8 @@ def side(f):
     ellipse(c, hx_-1, hy_-1, rx+1.6, ry+1.0, lambda x,y:'hair', 'hair', cond=hair_cond, strength=0.9)
     for (x,y),(r,t,part) in list(c.px.items()):
         if part=='hair':
-            if (x*3 + y*5) % 9 == 0: c.put(x,y,'hair',t-1,'hair')
-            elif (x + y*2) % 11 == 0: c.put(x,y,'hair',t+1,'hair')
+            if False: c.put(x,y,'hair',t-1,'hair')
+            elif False: c.put(x,y,'hair',t+1,'hair')
     for (x,y) in [(-5,-9),(0,-9),(3,-8)]:
         c.put(hx_+x, hy_+y+1, 'hair', 2, 'hair')
     if fr['bob']: c = shift_upper(c, 1)

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outdoorsy</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10170f; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  #game { image-rendering: pixelated; image-rendering: crisp-edges; display: block; background: #4d9140; }
+  #hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); color: #f3ecdc; background: rgba(16, 23, 15, .72);
+          padding: 8px 14px; border-radius: 8px; font-size: 14px; letter-spacing: .02em; transition: opacity .8s; pointer-events: none; }
+  #hint.hide { opacity: 0; }
+  #msg { position: fixed; top: 12px; left: 12px; color: #ffb4a2; font-size: 13px; }
+</style>
+</head>
+<body>
+<canvas id="game" width="480" height="270"></canvas>
+<div id="hint">Arrow keys or WASD to walk &middot; hold Shift to run</div>
+<div id="msg">Loading&hellip;</div>
+<script src="assets/world.js"></script>
+<script src="js/world.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

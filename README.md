@@ -1,0 +1,37 @@
+# Outdoorsy
+
+A cozy top-down pixel-art game about enjoying the outdoors, in the spirit of Pokémon and Zelda.
+You play a bearded wanderer in a flannel shirt, exploring a meadow with ponds, trails, groves and a campsite.
+
+## Play
+
+No build step. Either open `game/index.html` in a browser, or serve the folder:
+
+```
+cd game && python3 -m http.server 8000   # then visit http://localhost:8000
+```
+
+Arrow keys / WASD to walk, hold Shift to run.
+
+## Layout
+
+- `game/` – the game (plain HTML5 canvas + JavaScript)
+  - `js/world.js` – seeded world generation (ponds, trails, forest, scatter) and collision
+  - `js/main.js` – game loop, input, camera, rendering and depth sorting
+  - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `world.js/json`
+- `art/` – the generators for that art (Python + Pillow)
+  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`)
+  - `art/tiles/gen_tiles.py` – ground tiles (grass, dirt, animated water, auto-tiled edges) and objects (trees, bushes, rocks, campfire…)
+
+## Regenerating the art
+
+```
+pip install pillow
+python3 art/character/gen2.py art/character && cp art/character/walk_sheet_1x.png game/assets/player.png
+python3 art/tiles/gen_tiles.py
+```
+
+## Art style
+
+Clean, flat-ish tones in the spirit of classic handheld RPGs: a few tones per material, hard tone bands
+instead of dithering, light from the top-left, and a few small details for character.
