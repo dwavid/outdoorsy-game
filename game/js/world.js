@@ -22,7 +22,8 @@
     pine: [-5, -8, 10, 8], pine2: [-5, -8, 10, 8],
     bush: [-13, -9, 26, 9], bush_berry: [-13, -9, 26, 9],
     rock: [-14, -9, 28, 9], stump: [-9, -7, 18, 7],
-    campfire: [-13, -9, 26, 9],
+    campfire: [-13, -9, 26, 9], firepit: [-13, -9, 26, 9],
+    tent: [-24, -10, 48, 10],
   };
 
   function buildWorld(seed) {
@@ -52,7 +53,7 @@
     }
 
     // ---- paths (wobbly 2-wide trails between points of interest)
-    const spawn = { x: 40, y: 37 }, camp = { x: 44, y: 34 };
+    const spawn = { x: 41, y: 50 };
     function trail(pts) {
       for (let i = 0; i < pts.length - 1; i++) {
         const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
@@ -68,13 +69,10 @@
         }
       }
     }
-    trail([[43, 36], [38, 33], [32, 32], [26, 31.5]]);               // west to the pond
-    trail([[44, 36], [52, 33], [60, 29], [66, 23], [69, 16]]);        // north-east meadow
-    trail([[43, 37], [46, 44], [52, 49], [58, 48]]);                  // south to the little pond
-    trail([[40, 38], [40, 45], [36, 50]]);                            // south-west
-    // campsite clearing: a small dirt patch
-    for (let y = camp.y; y <= camp.y + 1; y++) for (let x = camp.x - 1; x <= camp.x + 1; x++)
-      if (at(x, y) === GRASS) set(x, y, PATH);
+    trail([[41, 51], [41, 44], [42, 38]]);                            // from the trailhead up to a junction
+    trail([[42, 38], [36, 33], [30, 31], [26, 31.5]]);                // west to the big pond
+    trail([[42, 38], [52, 33], [60, 29], [66, 23], [69, 16]]);        // north-east through the meadow
+    trail([[42, 40], [48, 44], [53, 49], [58, 48]]);                  // south-east to the little pond
     // tidy single path tiles
     for (let pass = 0; pass < 2; pass++) for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       if (at(x, y) !== PATH) continue;
@@ -87,6 +85,7 @@
     const flats = [];           // flowers etc. drawn flat on the ground
     const rects = [];           // collision rects in px
     const placed = [];          // {x,y,r} in tile coords for spacing
+    const trees = [];           // trunk positions in px, for judging camp spots
 
     const near = (x, y, r) => placed.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < (p.r + r) ** 2);
     function clearAround(tx, ty, rad) {
@@ -100,9 +99,10 @@
       if (tx < 0.5 || ty < 0.5 || tx > W - 0.5 || ty > H - 0.5) return false;
       if (!clearAround(tx, ty, pad === undefined ? 1 : pad)) return false;
       if (near(tx, ty, r)) return false;
-      if (Math.hypot(tx - spawn.x, ty - spawn.y) < 3 || Math.hypot(tx - camp.x, ty - camp.y) < 2.2 && type !== 'stump') return false;
+      if (Math.hypot(tx - spawn.x, ty - spawn.y) < 3) return false;
       const px = tx * T, py = ty * T;
       objects.push({ type, x: px, y: py });
+      if (/^(oak|pine)/.test(type)) trees.push({ x: px, y: py });
       const f = FOOT[type];
       if (f) rects.push({ x: px + f[0], y: py + f[1], w: f[2], h: f[3] });
       placed.push({ x: tx, y: ty, r });
@@ -124,16 +124,6 @@
       for (let i = 0; i < n; i++) add(pickTree(), gx + (rand() + rand() - 1) * 5, gy + (rand() + rand() - 1) * 4, 1.6, 1);
     }
     for (let i = 0; i < 24; i++) add(rand() < 0.6 ? (rand() < 0.5 ? 'oak' : 'oak2') : 'pine', 5 + rand() * (W - 10), 5 + rand() * (H - 10), 2.2, 1);
-
-    // campsite
-    objects.push({ type: 'campfire', x: camp.x * T + 16, y: camp.y * T + 22, anim: true });
-    rects.push({ x: camp.x * T + 16 + FOOT.campfire[0], y: camp.y * T + 22 + FOOT.campfire[1], w: FOOT.campfire[2], h: FOOT.campfire[3] });
-    placed.push({ x: camp.x + 0.5, y: camp.y + 0.7, r: 1.2 });
-    for (const [dx, dy] of [[-2.4, 0.9], [3.2, 1.2]]) {
-      const px = (camp.x + dx) * T + 16, py = (camp.y + dy) * T + 16;
-      objects.push({ type: 'stump', x: px, y: py });
-      const f = FOOT.stump; rects.push({ x: px + f[0], y: py + f[1], w: f[2], h: f[3] });
-    }
 
     // bushes, rocks, stumps
     let tries = 0, n = 0;
@@ -160,12 +150,13 @@
 
     // ---- collision lookup
     const buckets = new Map();
-    for (const r of rects) {
+    function insertRect(r) {
       for (let ty = Math.floor(r.y / T); ty <= Math.floor((r.y + r.h) / T); ty++)
         for (let tx = Math.floor(r.x / T); tx <= Math.floor((r.x + r.w) / T); tx++) {
           const k = ty * W + tx; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(r);
         }
     }
+    for (const r of rects) insertRect(r);
     function blocked(x, y, w, h) {
       if (x < 8 || y < 8 || x + w > W * T - 8 || y + h > H * T - 8) return true;
       const x0 = Math.floor(x / T), x1 = Math.floor((x + w - 1) / T), y0 = Math.floor(y / T), y1 = Math.floor((y + h - 1) / T);
@@ -177,7 +168,48 @@
       return false;
     }
 
-    return { W, H, T, ground, at, objects, flats, blocked, spawn: { x: spawn.x * T + 16, y: spawn.y * T + 16 }, camp };
+    // ---- camping: where is a good place to pitch a tent and build a fire?
+    const waterTiles = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ground[y * W + x] === WATER) waterTiles.push({ x: x + 0.5, y: y + 0.5 });
+    // The camp is laid out around the player's feet: tent to the left, fire pit to the right.
+    const CAMP = { tent: [-30, -4], fire: [30, 4], hw: 62, up: 40, down: 22 };
+    function evalCamp(px, py) {
+      const x0 = px - CAMP.hw, x1 = px + CAMP.hw, y0 = py - CAMP.up, y1 = py + CAMP.down;
+      let clear = true, offTrail = true;
+      for (let ty = Math.floor(y0 / T); ty <= Math.floor(y1 / T); ty++) for (let tx = Math.floor(x0 / T); tx <= Math.floor(x1 / T); tx++) {
+        const g = at(tx, ty);
+        if (g === -1 || g === WATER) clear = false;
+        if (g === PATH) offTrail = false;
+      }
+      for (const r of rects) if (x0 - 14 < r.x + r.w && x1 + 14 > r.x && y0 - 14 < r.y + r.h && y1 + 14 > r.y) { clear = false; break; }
+      // a tree standing just south would hang its canopy over the tent
+      for (const t of trees) if (Math.abs(t.x - px) < CAMP.hw + 28 && t.y > py && t.y < py + CAMP.down + 80) { clear = false; break; }
+      let water = Infinity;
+      for (const w of waterTiles) water = Math.min(water, Math.hypot(w.x * T - px, w.y * T - py) / T);
+      let near = 0, close = 0;
+      for (const t of trees) { const d = Math.hypot(t.x - px, t.y - py) / T; if (d < 9) near++; if (d < 3) close++; }
+      const waterOk = water >= 4 && water <= 10;
+      const shelterOk = near >= 5 && close <= 2;
+      const checks = [
+        { id: 'clear', ok: clear, good: 'Flat, open ground with room for a tent and a fire', bad: 'Not enough room here: trees, rocks, bushes or water are in the way' },
+        { id: 'trail', ok: offTrail, good: 'Off the trail, so nobody trips over your tent', bad: 'This is on the trail, so move off to the side' },
+        { id: 'water', ok: waterOk, good: 'Fresh water close by, but not right at the edge',
+          bad: water < 4 ? 'Too close to the water: the ground would be damp and buggy' : 'Too far from water: it would be a long walk for a drink' },
+        { id: 'shelter', ok: shelterOk, good: 'Trees nearby for shelter and firewood',
+          bad: near < 5 ? 'Too exposed: you want some trees nearby for shelter and firewood' : 'Too crowded: too many trees close overhead' },
+      ];
+      return { ok: checks.every(c => c.ok), checks };
+    }
+    function addObject(type, x, y, extra) {
+      const o = Object.assign({ type, x, y }, extra || {});
+      objects.push(o); objects.sort((a, b) => a.y - b.y);
+      const f = FOOT[type];
+      if (f) insertRect({ x: x + f[0], y: y + f[1], w: f[2], h: f[3] });
+      return o;
+    }
+
+    return { W, H, T, ground, at, objects, flats, blocked, CAMP, evalCamp, addObject, camp: null,
+             spawn: { x: spawn.x * T + 16, y: spawn.y * T + 16 } };
   }
 
   window.buildWorld = buildWorld;

@@ -8,15 +8,40 @@
   html, body { margin: 0; height: 100%; background: #10170f; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; font-family: ui-monospace, Menlo, Consolas, monospace; }
   #game { image-rendering: pixelated; image-rendering: crisp-edges; display: block; background: #4d9140; }
-  #hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); color: #f3ecdc; background: rgba(16, 23, 15, .72);
-          padding: 8px 14px; border-radius: 8px; font-size: 14px; letter-spacing: .02em; transition: opacity .8s; pointer-events: none; }
+  .panel { position: fixed; color: #f3ecdc; background: rgba(16, 23, 15, .8); border-radius: 10px; font-size: 14px; line-height: 1.45; pointer-events: none; white-space: nowrap; }
+  #hint { left: 50%; bottom: 62px; transform: translateX(-50%); padding: 8px 14px; letter-spacing: .02em; transition: opacity .8s; }
   #hint.hide { opacity: 0; }
   #msg { position: fixed; top: 12px; left: 12px; color: #ffb4a2; font-size: 13px; }
+  #objective { top: 14px; left: 14px; padding: 10px 14px 12px; min-width: 250px; }
+  #objective h2 { margin: 0 0 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #f58c3c; }
+  #objective li { list-style: none; display: flex; gap: 8px; margin: 2px 0; color: #cfc8b4; }
+  #objective li.now { color: #fff; }
+  #objective li.done { color: #8cc965; text-decoration: line-through; text-decoration-color: rgba(140, 201, 101, .5); }
+  #objective ul { margin: 0; padding: 0; }
+  #objective .box { width: 14px; text-align: center; }
+  #check { top: 14px; right: 14px; padding: 12px 16px 12px; width: min(380px, 36vw); display: none; }
+  #check { white-space: normal; }
+  #check.show { display: block; }
+  #check h3 { margin: 0 0 6px; font-size: 15px; }
+  #check .row { display: flex; gap: 8px; margin: 3px 0; align-items: baseline; }
+  #check .yes { color: #8cc965; } #check .no { color: #ff9a82; }
+  #check .foot { margin-top: 8px; color: #f58c3c; font-weight: 700; }
+  #prompt { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 7px 14px; display: none; }
+  #prompt.show { display: block; }
+  #prompt kbd, #check kbd { background: #f3ecdc; color: #10170f; border-radius: 4px; padding: 0 6px; font: inherit; font-weight: 700; }
+  #progress { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 14px 12px; width: 280px; display: none; text-align: center; }
+  #progress.show { display: block; }
+  #progress .bar { height: 8px; background: rgba(255,255,255,.18); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  #progress .fill { height: 100%; width: 0; background: #f58c3c; }
 </style>
 </head>
 <body>
 <canvas id="game" width="480" height="270"></canvas>
-<div id="hint">Arrow keys or WASD to walk &middot; hold Shift to run</div>
+<div id="hint" class="panel">Arrow keys or WASD to walk &middot; hold Shift to run &middot; E to interact</div>
+<div id="objective" class="panel"><h2>Today</h2><ul id="steps"></ul></div>
+<div id="check" class="panel"></div>
+<div id="prompt" class="panel"></div>
+<div id="progress" class="panel"><div id="ptext"></div><div class="bar"><div class="fill" id="pfill"></div></div></div>
 <div id="msg">Loading&hellip;</div>
 <script src="assets/world.js"></script>
 <script src="js/world.js"></script>

@@ -11,13 +11,20 @@ No build step. Either open `game/index.html` in a browser, or serve the folder:
 cd game && python3 -m http.server 8000   # then visit http://localhost:8000
 ```
 
-Arrow keys / WASD to walk, hold Shift to run.
+Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact.
+
+## How it starts
+
+You arrive at a trailhead with a tent in your pack and no camp set up. Explore, then press **E** to check
+whether the spot you're standing on is a good place to camp. A good spot is flat and open, off the trail,
+near fresh water (but not at its edge) and has trees nearby for shelter and firewood. Once you find one,
+press **E** again to pitch the tent, then walk to the fire pit and press **E** to build the fire.
 
 ## Layout
 
 - `game/` – the game (plain HTML5 canvas + JavaScript)
   - `js/world.js` – seeded world generation (ponds, trails, forest, scatter) and collision
-  - `js/main.js` – game loop, input, camera, rendering and depth sorting
+  - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
   - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `world.js/json`
 - `art/` – the generators for that art (Python + Pillow)
   - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`)

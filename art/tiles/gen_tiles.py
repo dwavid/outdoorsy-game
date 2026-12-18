@@ -26,6 +26,8 @@ RAMPS = {
     'pine':  ['#102f20', '#1a4a2b', '#2a6636', '#3f8744', '#62ab57'],
     'bark':  ['#27170e', '#43291a', '#63402a', '#855a3a', '#a57a52'],
     'stone': ['#2c3136', '#4a5157', '#737b83', '#9fa7ae', '#cdd3d8'],
+    'canvas': ['#5e4a2a', '#9a7b3f', '#cfae60', '#e8d08e', '#f7ebc2'],
+    'orange': ['#7a2e0c', '#b8481a', '#d9611d', '#f58c3c', '#ffb36b'],
 }
 RGB = {k: [hx(c) for c in v] for k, v in RAMPS.items()}
 BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
@@ -351,6 +353,7 @@ def campfire(frame):
     w, h = 40, 44
     img = new(w, h); px = img.load()
     cx = 20
+    lit = frame is not None
     # stones ring
     stones = []
     for i in range(10):
@@ -368,7 +371,7 @@ def campfire(frame):
     for y in range(28, 36):
         for x in range(cx - 10, cx + 11):
             d = ((x + 0.5 - cx) / 10) ** 2 + ((y + 0.5 - 32) / 4) ** 2
-            if d <= 1: px[x, y] = (40, 28, 24, 255) if (x + y) % 3 else (86, 40, 24, 255)
+            if d <= 1: px[x, y] = (40, 28, 24, 255) if (not lit or (x + y) % 3) else (86, 40, 24, 255)
     # crossed logs
     def log(x0, y0, x1, y1):
         n = 28
@@ -378,8 +381,8 @@ def campfire(frame):
                 put(px, int(round(x)), int(round(y)) + t, 'bark', 3 - abs(t) * 0.9 + (0.4 if t < 0 else 0))
     log(cx - 11, 35, cx + 9, 28); log(cx + 11, 35, cx - 9, 28)
     # flame
-    sway = [0, 1, 0, -1][frame]; ht = [15, 18, 16, 19][frame]
-    for y in range(32 - ht, 33):
+    sway = [0, 1, 0, -1][frame or 0]; ht = [15, 18, 16, 19][frame or 0]
+    for y in (range(32 - ht, 33) if lit else []):
         t = (32 - y) / ht
         half = 6.5 * (1 - t) ** 0.7 + 0.3
         for x in range(cx - 8, cx + 9):
@@ -389,13 +392,62 @@ def campfire(frame):
             e = dx / max(half, 0.5)
             col = (194, 50, 28) if e > 0.78 else (240, 118, 28) if e > 0.5 or t > 0.72 else (255, 196, 70) if e > 0.22 or t > 0.45 else (255, 240, 176)
             px[x, y] = col + (255,)
-    for (sx, sy) in ([(cx - 6, 14), (cx + 7, 12)], [(cx + 5, 11), (cx - 8, 16)], [(cx - 4, 10), (cx + 8, 15)], [(cx + 3, 9), (cx - 7, 12)])[frame]:
+    for (sx, sy) in (([(cx - 6, 14), (cx + 7, 12)], [(cx + 5, 11), (cx - 8, 16)], [(cx - 4, 10), (cx + 8, 15)], [(cx + 3, 9), (cx - 7, 12)])[frame] if lit else []):
         px[sx, sy] = (255, 200, 90, 255)
     for (sx, sy) in stones:
         if sy >= 32: stone(sx, sy)
     outline(img, 0.35, (20, 8, 6))
     shadow(img, 20, 37, 19, 5, 70)
     return img, (20, 36)
+
+
+def tent():
+    """Canvas A-frame tent seen from the front, door open."""
+    w, h = 68, 56
+    img = new(w, h); px = img.load()
+    cx = 34; apex = 6; base = 46; hw = 28
+    for y in range(apex, base + 1):
+        t = (y - apex) / (base - apex); half = hw * t
+        for x in range(int(cx - half - 1), int(cx + half + 2)):
+            ex = x + 0.5 - cx
+            if abs(ex) > half: continue
+            tone = 3 if ex < 0 else 2
+            if abs(ex) > half - 2.2: tone -= 1 if ex > 0 else 0          # shaded outer seam on the right
+            if y >= base - 2: tone -= 1                                    # hem
+            put(px, x, y, 'canvas', tone)
+    # orange trim along the hem and the two roof edges
+    for y in range(apex, base + 1):
+        t = (y - apex) / (base - apex); half = hw * t
+        for sx in (-1, 1):
+            x = int(cx + sx * half - (1 if sx > 0 else 0))
+            put(px, x, y, 'orange', 3 if sx < 0 else 2)
+    for x in range(int(cx - hw + 1), int(cx + hw)):
+        put(px, x, base - 1, 'orange', 3 if x < cx else 2)
+    # open doorway
+    d_apex = 17
+    for y in range(d_apex, base - 1):
+        t = (y - d_apex) / (base - 1 - d_apex); half = 11 * t + 0.5
+        for x in range(int(cx - half - 1), int(cx + half + 2)):
+            ex = x + 0.5 - cx
+            if abs(ex) <= half:
+                c = (46, 34, 24) if y < base - 8 else (58, 44, 30)
+                if ex > half - 3 and y > d_apex + 6: c = (36, 26, 18)
+                px[x, y] = c + (255,)
+    for y in range(d_apex, base - 1):                                     # rolled-back door flaps
+        t = (y - d_apex) / (base - 1 - d_apex); half = 11 * t + 0.5
+        put(px, int(cx - half - 1), y, 'canvas', 4); put(px, int(cx - half - 2), y, 'canvas', 3)
+        put(px, int(cx + half), y, 'canvas', 1);     put(px, int(cx + half + 1), y, 'canvas', 2)
+    # ridge pole + guy lines + pegs
+    for y in range(2, apex + 2): put(px, cx - 1, y, 'bark', 3); put(px, cx, y, 'bark', 2)
+    for (x0, y0, x1, y1) in [(cx - 17, 30, 6, 49), (cx + 17, 30, 61, 49)]:
+        n = max(abs(x1 - x0), abs(y1 - y0))
+        for i in range(n + 1):
+            x = round(x0 + (x1 - x0) * i / n); y = round(y0 + (y1 - y0) * i / n); put(px, x, y, 'canvas', 4)
+    for sx in (5, 62):
+        put(px, sx, 49, 'bark', 3); put(px, sx, 50, 'bark', 2); put(px, sx, 51, 'bark', 1)
+    outline(img, 0.3, (24, 14, 6))
+    shadow(img, cx, 50, 30, 5, 70)
+    return img, (cx, 49)
 
 def pack_objects(items):
     """items: name -> (img, (ax, ay)); simple shelf packing into a 512px wide atlas."""
@@ -421,6 +473,8 @@ def main():
     for k in ('white', 'yellow', 'pink', 'blue'): items['flower_' + k] = flower(k)
     items['mushroom'] = mushroom()
     for f in range(4): items[f'campfire{f}'] = campfire(f)
+    items['firepit'] = campfire(None)
+    items['tent'] = tent()
     meta['objects'] = pack_objects(items)
     with open(os.path.join(OUT, 'world.json'), 'w') as fh: json.dump(meta, fh)
     with open(os.path.join(OUT, 'world.js'), 'w') as fh: fh.write('window.WORLD_META = ' + json.dumps(meta) + ';\n')   # also as a script so index.html works from file://

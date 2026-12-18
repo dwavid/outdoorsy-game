@@ -36,6 +36,8 @@
     window.addEventListener('keydown', e => {
       if (KEYS[e.code]) { e.preventDefault(); if (!held.has(KEYS[e.code])) lastDir = KEYS[e.code]; held.add(KEYS[e.code]); usedControls = true; }
       else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add('run');
+      else if ((e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); interact(); }
+      else if (e.code === 'Escape') cancelCheck();
     });
     window.addEventListener('keyup', e => {
       if (KEYS[e.code]) held.delete(KEYS[e.code]);
@@ -58,6 +60,7 @@
     function update(dt) {
       let vx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
       let vy = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
+      if (task) { vx = 0; vy = 0; }
       player.moving = vx !== 0 || vy !== 0;
       if (player.moving) {
         if (vx && vy) { vx *= Math.SQRT1_2; vy *= Math.SQRT1_2; }
@@ -137,7 +140,7 @@
       list.sort((a, c) => a.y - c.y);
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
-        else if (o.anim) spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
+        else if (o.type === 'campfire') spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
         else spr(o.type, o.x, o.y);
       }
     }
@@ -149,7 +152,8 @@
 
     function drawGlow(time) {
       const c = world.camp;
-      const fx = c.x * T + 16 - cam.x, fy = c.y * T + 14 - cam.y;
+      if (!c) return;
+      const fx = c.x - cam.x, fy = c.y - 22 - cam.y;
       if (fx < -120 || fx > VIEW_W + 120 || fy < -120 || fy > VIEW_H + 120) return;
       const flick = 0.9 + 0.1 * Math.sin(time * 9) + 0.05 * Math.sin(time * 23);
       const g = ctx.createRadialGradient(fx, fy, 4, fx, fy, 78 * flick);
@@ -158,22 +162,103 @@
       ctx.fillRect(fx - 90, fy - 90, 180, 180); ctx.globalCompositeOperation = 'source-over';
     }
 
+    // ---------------------------------------------------------- camping: find a spot, pitch the tent, build the fire
+    // phase: search -> confirm (a good spot was found) -> pitch -> fire -> light -> done
+    let phase = 'search', task = null, check = null, checkSpot = null, ghostUntil = 0, pit = null;
+    const $ = id => document.getElementById(id);
+    const STEPS = ['Find a good spot to camp', 'Pitch your tent', 'Build a campfire'];
+    function renderSteps() {
+      const idx = { search: 0, confirm: 0, pitch: 1, fire: 2, light: 2, done: 3 }[phase];
+      $('steps').innerHTML = STEPS.map((s, i) =>
+        `<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}"><span class="box">${i < idx ? '✓' : i === idx ? '›' : '·'}</span><span>${s}</span></li>`).join('') +
+        (phase === 'done' ? '<li class="now"><span class="box">★</span><span>Camp is set. Time to relax.</span></li>' : '');
+    }
+    function showCheck(res) {
+      const rows = res.checks.map(c => `<div class="row"><span class="${c.ok ? 'yes' : 'no'}">${c.ok ? '✓' : '✗'}</span><span>${c.ok ? c.good : c.bad}</span></div>`).join('');
+      const foot = res.ok ? '<div class="foot">A great spot! Press <kbd>E</kbd> again to make camp here.</div>'
+                          : '<div class="foot">Keep looking. Ponds and groves are a good place to start.</div>';
+      $('check').innerHTML = `<h3>${res.ok ? 'This looks like a good spot' : 'Not quite right here'}</h3>${rows}${foot}`;
+      $('check').classList.add('show');
+    }
+    function hideCheck() { $('check').classList.remove('show'); }
+    function cancelCheck() { if (phase === 'confirm') phase = 'search'; check = null; ghostUntil = 0; hideCheck(); updatePrompt(); }
+    function startTask(label, secs, done) { task = { label, secs, t: 0, done }; $('ptext').textContent = label; $('progress').classList.add('show'); hideCheck(); updatePrompt(); }
+    function nearPit() { return pit && Math.hypot(player.x - pit.x, player.y - pit.y) < 58; }
+
+    function interact() {
+      if (task) return;
+      if (phase === 'search' || phase === 'confirm') {
+        if (phase === 'confirm' && check && check.ok) {
+          // commit: lay the camp out around where he is standing
+          phase = 'pitch'; const spot = checkSpot; renderSteps();
+          startTask('Pitching your tent…', 2.6, () => {
+            world.addObject('tent', spot.x + world.CAMP.tent[0], spot.y + world.CAMP.tent[1]);
+            pit = world.addObject('firepit', spot.x + world.CAMP.fire[0], spot.y + world.CAMP.fire[1]);
+            phase = 'fire'; check = null; ghostUntil = 0; renderSteps(); updatePrompt();
+          });
+          return;
+        }
+        check = world.evalCamp(player.x, player.y); checkSpot = { x: player.x, y: player.y };
+        ghostUntil = performance.now() + (check.ok ? 1e9 : 3000);
+        phase = check.ok ? 'confirm' : 'search';
+        showCheck(check); renderSteps(); updatePrompt();
+      } else if (phase === 'fire' && nearPit()) {
+        phase = 'light'; renderSteps();
+        startTask('Building the fire…', 2.2, () => {
+          pit.type = 'campfire'; pit.anim = true; world.camp = { x: pit.x, y: pit.y };
+          phase = 'done'; renderSteps(); updatePrompt();
+          $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done.</span></div>';
+          $('check').classList.add('show'); setTimeout(hideCheck, 6000);
+        });
+      }
+    }
+    function updatePrompt() {
+      const p = $('prompt'); let html = '';
+      if (task) html = '';
+      else if (phase === 'search') html = '<kbd>E</kbd> Check this spot for camping';
+      else if (phase === 'confirm') html = '<kbd>E</kbd> Make camp here &nbsp;·&nbsp; <kbd>Esc</kbd> Cancel';
+      else if (phase === 'fire') html = nearPit() ? '<kbd>E</kbd> Build the fire' : 'Walk over to the fire pit';
+      p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
+    }
+    function updateCamp(dt) {
+      if (task) {
+        task.t += dt; $('pfill').style.width = Math.min(100, task.t / task.secs * 100) + '%';
+        if (task.t >= task.secs) { const d = task.done; task = null; $('progress').classList.remove('show'); d(); }
+        return;
+      }
+      // walking away from a good spot (or letting a failed check fade) closes the panel
+      if (check && checkSpot && Math.hypot(player.x - checkSpot.x, player.y - checkSpot.y) > 36 && phase !== 'pitch') cancelCheck();
+      updatePrompt();
+    }
+    function drawGhost(time) {
+      if (!check || !checkSpot || performance.now() > ghostUntil) return;
+      const C = world.CAMP, ok = check.ok;
+      ctx.save(); ctx.globalAlpha = 0.55;
+      spr('tent', checkSpot.x + C.tent[0], checkSpot.y + C.tent[1]); spr('firepit', checkSpot.x + C.fire[0], checkSpot.y + C.fire[1]);
+      ctx.globalAlpha = 1;
+      const x = Math.round(checkSpot.x - C.hw - cam.x), y = Math.round(checkSpot.y - C.up - cam.y), w = C.hw * 2, h = C.up + C.down;
+      ctx.fillStyle = ok ? 'rgba(140,201,101,0.16)' : 'rgba(255,110,90,0.16)'; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = ok ? '#b6ec86' : '#ff8a72'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.lineDashOffset = -time * 10;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.restore();
+    }
+
     // ---------------------------------------------------------- main loop
     const hint = document.getElementById('hint');
     let last = performance.now(), time = 0, moved = 0;
     updateCamera(0, true);
     function frame(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
-      update(dt); updateCamera(dt, false);
+      update(dt); updateCamp(dt); updateCamera(dt, false);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-      drawWorld(time); drawGlow(time);
+      drawWorld(time); drawGhost(time); drawGlow(time);
       if (usedControls && player.moving) moved += dt;
       if (moved > 4) hint.classList.add('hide');
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
 
-    window.__game = { player, world, cam, held };   // handy for debugging in the console
+    renderSteps(); updatePrompt();
+    window.__game = { player, world, cam, held, get phase() { return phase; }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();
