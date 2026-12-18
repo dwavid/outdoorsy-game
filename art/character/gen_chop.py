@@ -108,7 +108,7 @@ def axe_ahead(c, hand, end, under_head=False):
     dx, dy = end[0] - hand[0], end[1] - hand[1]; L = math.hypot(dx, dy) or 1; dx, dy = dx / L, dy / L
     put = put_under if under_head else (lambda c, x, y, r, t, p: c.put(x, y, r, t, p))
     for (x, y) in line(hand, end):
-        put_under(c, x, y, 'haft', 2, 'axe'); put_under(c, x + 1, y, 'haft', 0, 'axe')
+        put(c, x, y, 'haft', 2, 'axe'); put(c, x + 1, y, 'haft', 0, 'axe')
     ex, ey = end
     for a in range(-5, 2):                                      # head, seen edge-on: narrow poll, flaring bit
         half = 1 if a <= -2 else 2
@@ -119,15 +119,15 @@ def axe_ahead(c, hand, end, under_head=False):
             if a == -5: tone = 1                                 # poll cap
             put(c, x, y, 'metal', tone, 'axe')
 
-FRONT = [
-    dict(h=(27, 30), e=(27, 5),  l=(0, 0)),     # wind-up: axe straight up behind the head
-    dict(h=(27, 30), e=(27, 8),  l=(0, 0)),     # swing: coming forward over the top
+FRONT = [   # facing the camera: the axe is in front of him, so it is drawn over the body, held out to his right side
+    dict(h=(33, 29), e=(34, 8),  l=(0, 0)),     # wind-up: axe raised beside the head
+    dict(h=(32, 31), e=(33, 16), l=(0, 0)),     # swing: coming down toward the viewer
     dict(h=(25, 38), e=(25, 47), l=(0, 1)),     # impact: pointing at the viewer, low
-    dict(h=(28, 32), e=(28, 8), l=(0, 0)),     # recover: coming back up
+    dict(h=(31, 33), e=(33, 20), l=(0, 0)),     # recover: coming back up
 ]
 def front_frame(i):
     s = FRONT[i]; c = base(front, s['l']); h = s['h']; e = s['e']; ly = s['l'][1]
-    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 2, h[1] + 1), far=True)
+    arm(c, (OX + 11, OY + 26 + ly), (h[0] - 2, h[1] + 3), far=True)
     axe_ahead(c, h, e)
     arm(c, (OX + 24, OY + 26 + ly), h)
     return finish(c)
