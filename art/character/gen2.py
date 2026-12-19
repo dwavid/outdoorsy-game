@@ -202,15 +202,23 @@ def side(f):
             if False: tt += 1
             if y < bt_+2 and fx < 1: tt = min(tt,1)   # shadow under the ear
             c.put(x,y,'beard',tt,'beard')
-    # chin: the beard juts forward and down past the round of the skull, so the profile has a jaw instead of a balloon
-    chin_front = {22: hx_+rx-1, 23: hx_+rx-1, 24: hx_+rx-3}
-    for y, xf in chin_front.items():
-        for x in range(hx_-3, xf+1):
-            if y > 22 and x < hx_-1: continue
+    # beard front: drops straight down from under the lip and rounds off at the bottom, so the profile has a
+    # jaw/chin line instead of a caved-in mouth (front edge x=24, bottom row 24, curving back up toward the ear)
+    chin_front = {19: hx_+rx-2, 20: hx_+rx-2, 21: hx_+rx-2, 22: hx_+rx-2, 23: hx_+rx-2, 24: hx_+rx-4}
+    for y in list(range(19, 25)):
+        for x in range(hx_-4, chin_front[y]+1):
+            old = c.px.get((x,y))
+            if old and old[2] in ('face','eye','brow','nose','blush','ear','hair'): continue
+            if y > 22 and x < hx_-1: continue                  # leave the neck
+            if y == 24 and x < hx_-1: continue
             tt = light(x,y,hx_,hy_+1,rx+1,ry+1,-0.2,0.8)
-            if y >= 24: tt = min(tt, 1)
-            if x >= xf-1 and y < 25: tt = max(tt, 1)
+            tt = max(tt, 1)                                    # never a flat black mass
+            if x >= chin_front[y]-2 and y < 24: tt = max(tt, 2)  # front of the beard catches the light
+            if y == 24: tt = 1
             c.put(x,y,'beard',tt,'beard')
+    c.put(hx_+rx-2, bt_+1, 'skin', 3, 'mouth')                 # a hint of lip
+    for (x,y),(r,t,part) in list(c.px.items()):                # trim old chin protrusion beyond the new front edge
+        if part == 'beard' and y >= 22 and x > hx_+rx-2: del c.px[(x,y)]
     # nose
     c.put(hx_+rx, bt_-3, 'skin', 2, 'nose'); c.put(hx_+rx, bt_-2, 'skin', 3, 'nose'); c.put(hx_+rx-1, bt_-2, 'skin', 2, 'nose')
     # eye + brow
