@@ -202,6 +202,15 @@ def side(f):
             if False: tt += 1
             if y < bt_+2 and fx < 1: tt = min(tt,1)   # shadow under the ear
             c.put(x,y,'beard',tt,'beard')
+    # chin: the beard juts forward and down past the round of the skull, so the profile has a jaw instead of a balloon
+    chin_front = {22: hx_+rx-1, 23: hx_+rx-1, 24: hx_+rx-3}
+    for y, xf in chin_front.items():
+        for x in range(hx_-3, xf+1):
+            if y > 22 and x < hx_-1: continue
+            tt = light(x,y,hx_,hy_+1,rx+1,ry+1,-0.2,0.8)
+            if y >= 24: tt = min(tt, 1)
+            if x >= xf-1 and y < 25: tt = max(tt, 1)
+            c.put(x,y,'beard',tt,'beard')
     # nose
     c.put(hx_+rx, bt_-3, 'skin', 2, 'nose'); c.put(hx_+rx, bt_-2, 'skin', 3, 'nose'); c.put(hx_+rx-1, bt_-2, 'skin', 2, 'nose')
     # eye + brow
