@@ -66,8 +66,13 @@
     squeak() { tone(1800, 2600, 0.06, 'sine', 0.06); },
     flap() { burst(0.15, 'bandpass', 900, 0.12, 0, 1.5); },
     tick() { tone(900, 700, 0.04, 'square', 0.06); },
+    pull() { tone(190, 110, 0.28, 'sawtooth', 0.15); burst(0.2, 'bandpass', 700, 0.2, 0, 1.5); },
+    strain(a) { a = a || 0; tone(320 + 520 * a, 360 + 600 * a, 0.1, 'sawtooth', 0.1); },
+    snap() { burst(0.12, 'highpass', 3500, 0.4); tone(1100, 180, 0.3, 'triangle', 0.18); },
+    dig() { burst(0.14, 'lowpass', 650, 0.4); },
+    stack() { burst(0.07, 'lowpass', 800, 0.4); burst(0.07, 'lowpass', 700, 0.35, 0.12); tone(130, 80, 0.1, 'square', 0.08, 0.12); },
   };
-  function sfx(name) { if (ac && SFX[name]) SFX[name](); }
+  function sfx(name, arg) { if (ac && SFX[name]) SFX[name](arg); }
 
   // s: { day, night, rain, cloud, nearWater, nearFire } all 0..1
   function update(dt, s) {

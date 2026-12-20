@@ -230,7 +230,7 @@
     const waterTiles = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ground[y * W + x] === WATER) waterTiles.push({ x: x + 0.5, y: y + 0.5 });
     // The camp is laid out around the player's feet: tent to the left, fire pit to the right.
-    const CAMP = { tent: [-30, -4], fire: [30, 4], hw: 62, up: 40, down: 22 };
+    const CAMP = { tent: [-30, -4], fire: [30, 4], pile: [0, 18], hw: 52, up: 34, down: 26 };
     function evalCamp(px, py) {
       const x0 = px - CAMP.hw, x1 = px + CAMP.hw, y0 = py - CAMP.up, y1 = py + CAMP.down;
       let clear = true, offTrail = true;
@@ -239,22 +239,22 @@
         if (g === -1 || g === WATER) clear = false;
         if (g === PATH) offTrail = false;
       }
-      for (const r of rects) if (x0 - 14 < r.x + r.w && x1 + 14 > r.x && y0 - 14 < r.y + r.h && y1 + 14 > r.y) { clear = false; break; }
+      for (const r of rects) if (x0 - 3 < r.x + r.w && x1 + 3 > r.x && y0 - 3 < r.y + r.h && y1 + 3 > r.y) { clear = false; break; }
       // a tree standing just south would hang its canopy over the tent
-      for (const t of trees) if (Math.abs(t.x - px) < CAMP.hw + 28 && t.y > py && t.y < py + CAMP.down + 80) { clear = false; break; }
+      for (const t of trees) if (Math.abs(t.x - px) < CAMP.hw + 8 && t.y > py && t.y < py + CAMP.down + 50) { clear = false; break; }
       let water = Infinity;
       for (const w of waterTiles) water = Math.min(water, Math.hypot(w.x * T - px, w.y * T - py) / T);
       let near = 0, close = 0;
-      for (const t of trees) { const d = Math.hypot(t.x - px, t.y - py) / T; if (d < 9) near++; if (d < 3) close++; }
-      const waterOk = water >= 4 && water <= 10;
-      const shelterOk = near >= 5 && close <= 2;
+      for (const t of trees) { const d = Math.hypot(t.x - px, t.y - py) / T; if (d < 11) near++; if (d < 3) close++; }
+      const waterOk = water >= 3 && water <= 16;
+      const shelterOk = near >= 3 && close <= 4;
       const checks = [
         { id: 'clear', ok: clear, good: 'Flat, open ground with room for a tent and a fire', bad: 'Not enough room here: trees, rocks, bushes or water are in the way' },
         { id: 'trail', ok: offTrail, good: 'Off the trail, so nobody trips over your tent', bad: 'This is on the trail, so move off to the side' },
         { id: 'water', ok: waterOk, good: 'Fresh water close by, but not right at the edge',
-          bad: water < 4 ? 'Too close to the water: the ground would be damp and buggy' : 'Too far from water: it would be a long walk for a drink' },
+          bad: water < 3 ? 'Too close to the water: the ground would be damp and buggy' : 'Too far from water: it would be a long walk for a drink' },
         { id: 'shelter', ok: shelterOk, good: 'Trees nearby for shelter and firewood',
-          bad: near < 5 ? 'Too exposed: you want some trees nearby for shelter and firewood' : 'Too crowded: too many trees close overhead' },
+          bad: near < 3 ? 'Too exposed: you want some trees nearby for shelter and firewood' : 'Too crowded: too many trees close overhead' },
       ];
       return { ok: checks.every(c => c.ok), checks };
     }
