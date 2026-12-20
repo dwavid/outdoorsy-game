@@ -14,7 +14,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 
 ## Exploring / World
 - [ ] Foraging. Collect edible berries, plants and mushrooms. If you eat the wrong ones, you puke.
-- [ ] Hunting. The baby can only hunt with a slingshot. The 9-year-old and Dad can hunt with either a slingshot or a bow and arrow.
+- [x] Hunting. The baby can only hunt with a slingshot. The 9-year-old and Dad can hunt with either a slingshot or a bow and arrow.
 
 ## Critters & Characters
 - [x] Playable baby toddler. Walks around in a diaper with a small net for catching butterflies.

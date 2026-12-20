@@ -44,6 +44,8 @@
   #prompt { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 7px 14px; display: none; }
   #prompt .warn { color: #ff8a72; font-weight: 700; }
   #prompt.show { display: block; }
+  body.hunting #game { cursor: none; }
+  body.hunting #hint { display: none; }
   #prompt kbd, #check kbd { background: #f3ecdc; color: #10170f; border-radius: 4px; padding: 0 6px; font: inherit; font-weight: 700; }
   #progress { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 14px 12px; width: 280px; display: none; text-align: center; }
   #progress.show { display: block; }
@@ -53,7 +55,7 @@
 </head>
 <body>
 <canvas id="game" width="480" height="270"></canvas>
-<div id="hint" class="panel">Arrow keys or WASD to walk &middot; hold Shift to run &middot; E to interact &middot; Tab to switch character</div>
+<div id="hint" class="panel">Arrow keys or WASD to walk &middot; hold Shift to run &middot; E to interact &middot; H to go hunting &middot; Tab to switch character</div>
 <div id="objective" class="panel"><h2>Today</h2><ul id="steps"></ul><div id="inv"></div><div id="swhint"></div></div>
 <div id="toast" class="panel"></div>
 <div id="check" class="panel"></div>
@@ -68,6 +70,7 @@
 <script src="js/env.js"></script>
 <script src="js/wildlife.js"></script>
 <script src="js/butterflies.js"></script>
+<script src="js/hunting.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

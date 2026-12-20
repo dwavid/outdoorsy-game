@@ -37,6 +37,7 @@
     const isAct = c => c === 'KeyE' || c === 'Space' || c === 'Enter';
     window.addEventListener('keydown', e => {
       audio.init();
+      if (hunting.active) { huntKey(e); return; }
       if (isAct(e.code)) held.add('act');
       if (KEYS[e.code]) { e.preventDefault(); if (!held.has(KEYS[e.code])) lastDir = KEYS[e.code]; held.add(KEYS[e.code]); usedControls = true; }
       else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add('run');
@@ -46,6 +47,7 @@
       else if (e.code === 'Tab') e.preventDefault();
       else if (e.code === 'KeyJ' && !e.repeat) toggleJournal('fish');
       else if (e.code === 'KeyK' && !e.repeat) toggleJournal('collection');
+      else if (e.code === 'KeyH' && !e.repeat) startHunting();
       else if (e.code === 'KeyM' && !e.repeat) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1200);
       else if (e.code === 'Escape') { if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
     });
@@ -87,7 +89,7 @@
       let vy = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
       if (vx && vy) { if (lastDir === 'left' || lastDir === 'right') vy = 0; else vx = 0; }   // no diagonals: the most recently pressed axis wins
       if (fishing && (vx || vy)) stopFishing();            // walking away reels the line in
-      if (task || fishing || swapFx || swing) { vx = 0; vy = 0; }
+      if (task || fishing || swapFx || swing || hunting.active) { vx = 0; vy = 0; }
       player.moving = vx !== 0 || vy !== 0;
       if (player.moving) {
         const run = held.has('run');
@@ -297,7 +299,7 @@
     function toggleJournal(mode) {
       const el = journalEl();
       if (el.classList.contains('show') && journalMode === mode) { el.classList.remove('show'); return; }
-      journalMode = mode; if (mode === 'collection') renderCollection(); else renderJournal(); el.classList.add('show');
+      journalMode = mode; if (mode === 'collection') renderCollection(); else if (mode === 'hunt') el.innerHTML = hunting.logHtml(); else renderJournal(); el.classList.add('show');
     }
     // where a cast would land: the first water ahead of him (power 0 = min distance), out to CAST_REACH px further
     // at full power; the line stops at the far shore if the pond is smaller than that
@@ -549,7 +551,15 @@
     }
     function renderSteps() {
       $('objective').querySelector('h2').textContent = isBaby() ? "Baby's day" : isKid() ? "Kid's day" : 'Today';
-      $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]}`;
+      $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]} &nbsp;·&nbsp; <kbd>H</kbd> hunt`;
+      if (hunting.active) {
+        $('objective').querySelector('h2').textContent = 'Hunting';
+        $('swhint').innerHTML = '<kbd>1</kbd> bow &nbsp;<kbd>2</kbd> slingshot &nbsp;·&nbsp; <kbd>J</kbd> hunting log &nbsp;·&nbsp; <kbd>H</kbd> leave';
+        $('steps').innerHTML = '<li class="now"><span class="box">›</span><span>Wait for animals to wander by, then take your shot</span></li>' +
+          `<li><span class="box">·</span><span>${hunting.weapon.id === 'bow' ? 'Bow and arrow: works on any animal' : 'Slingshot: small critters only'}</span></li>`;
+        $('inv').innerHTML = `<span>Weapon <b>${hunting.weapon.n}</b></span> <span>Bagged today <b>${hunting.bagged}</b></span>`;
+        return;
+      }
       if (isBaby()) { renderBabySteps(); return; }
       if (isKid()) {
         $('swhint').innerHTML += ' &nbsp;·&nbsp; <kbd>K</kbd> collection';
@@ -819,7 +829,8 @@
     }
     function updatePrompt() {
       const p = $('prompt'); let html = '';
-      if (isBaby()) html = babyPrompt();
+      if (hunting.active) html = hunting.promptHtml();
+      else if (isBaby()) html = babyPrompt();
       else if (isKid() && !fishing && !getActions().length) html = '<kbd>Tab</kbd> Switch character';
       else if (task) html = '';
       else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> Switch (${A.indexOf(sel) + 1}/${A.length})` : ''); }
@@ -883,6 +894,35 @@
       toast, splash: (x, y) => splash(x, y), food: () => fishCaught, steal: () => { fishCaught = Math.max(0, fishCaught - 1); renderSteps(); updatePrompt(); },
     });
     const butterflies = window.createButterflies({ ctx, cam, world, env, VIEW_W, VIEW_H });
+
+    // ---------------------------------------------------------- hunting: a fixed first-person view; aim the crosshair at animals passing by
+    const hunting = window.createHunting({ ctx, env, audio, VIEW_W, VIEW_H, toast, onChange: () => { renderSteps(); updatePrompt(); } });
+    function startHunting() {
+      if (swapFx || swing) return;
+      if (task || fishing) { toast('Finish what you are doing first.', 1800); return; }
+      held.clear(); cancelCheck(); hideCheck(); $('journal').classList.remove('show');
+      document.body.classList.add('hunting'); hunting.enter(active);
+    }
+    function stopHunting() {
+      held.clear(); hunting.exit(); document.body.classList.remove('hunting');
+      if (journalMode === 'hunt') $('journal').classList.remove('show');
+      toast('You pack up and head back out of the grass.', 1800); renderSteps(); updatePrompt();
+    }
+    function huntKey(e) {
+      const c = e.code;
+      if (c === 'KeyH' || c === 'Escape') { e.preventDefault(); if (!e.repeat) stopHunting(); }
+      else if (c === 'KeyQ' || c === 'Tab') { e.preventDefault(); if (!e.repeat && c === 'KeyQ') hunting.cycleWeapon(); }
+      else if (c === 'Digit1' && !e.repeat) hunting.setWeapon('bow');
+      else if (c === 'Digit2' && !e.repeat) hunting.setWeapon('sling');
+      else if (isAct(c)) { e.preventDefault(); if (!e.repeat) hunting.fire(); }
+      else if (c === 'KeyJ' && !e.repeat) toggleJournal('hunt');
+      else if (c === 'KeyM' && !e.repeat) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1200);
+      else if (KEYS[c]) { e.preventDefault(); held.add(KEYS[c]); }
+      else if (c === 'ShiftLeft' || c === 'ShiftRight') held.add('run');
+    }
+    const aimPos = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * VIEW_W, (e.clientY - r.top) / r.height * VIEW_H]; };
+    canvas.addEventListener('pointermove', e => { if (hunting.active) hunting.pointer(...aimPos(e)); });
+    canvas.addEventListener('pointerdown', e => { audio.init(); if (hunting.active) { e.preventDefault(); hunting.pointer(...aimPos(e)); hunting.fire(); } });
     function drawLighting(time) {
       const lights = [];
       if (world.camp) {
@@ -915,9 +955,10 @@
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
       acc += dt; while (acc >= STEP) { update(STEP); acc -= STEP; }
       if (swapFx) { swapFx.t += dt; if (!swapFx.swapped && swapFx.t >= 0.2) { swapFx.swapped = true; doSwap(); } if (swapFx.t >= 0.4) swapFx = null; }
-      updateCamp(dt); updateChips(dt); updateCamera(dt, false); env.update(dt); wildlife.update(dt); updateAmbience(dt);
+      updateCamp(dt); updateChips(dt); updateCamera(dt, false); env.update(dt); if (hunting.active) hunting.update(dt, held); else wildlife.update(dt); updateAmbience(dt);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-      drawWorld(time); drawCooking(); drawGhost(time); drawLighting(time); drawGlow(time); env.drawWeather();
+      if (hunting.active) hunting.draw(time);
+      else { drawWorld(time); drawCooking(); drawGhost(time); drawLighting(time); drawGlow(time); env.drawWeather(); }
       if (swapFx) { ctx.fillStyle = `rgba(16,23,15,${Math.max(0, 1 - Math.abs(swapFx.t - 0.2) / 0.2).toFixed(3)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
       if (usedControls && player.moving) moved += dt;
       if (moved > 4) hint.classList.add('hide');
@@ -926,7 +967,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { hunting, items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();

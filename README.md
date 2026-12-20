@@ -31,6 +31,15 @@ The third character is a 9-year-old with brown hair, a bright green t-shirt, dar
 - Press **K** to open his collection (what he has found of each kind). Collected items are remembered in the browser.
 - **Q** switches between the actions available where he stands, as it does for Dad.
 
+## Hunting
+
+Press **H** (not while you're chopping, fishing, etc.) to switch to hunting mode. The view changes to a fixed first-person look across the meadow, and animals wander past from the left and right.
+
+- **Aim** with the mouse or the arrow keys / WASD (hold **Shift** for slow, steady aim). **E**, Space or a click shoots. **Q** (or **1** / **2**) switches weapon. **J** opens your hunting log. **H** or **Esc** leaves.
+- **Bow and arrow** works on every animal, but it is slow to ready and the arrow takes a moment to fly, so lead moving targets. **Slingshot** is quick but only works on small critters (rabbit, squirrel, chipmunk, grouse). Hit a deer, bear, elk or moose with it and the game asks, "Are you trying to get killed?!" while the animal bolts.
+- The **baby** can only use the slingshot; Dad and the kid can use either.
+- Animals are infrequent and move at different speeds (grouse fly fast, moose plod). The rarer the animal, the less often it appears: rabbits, squirrels and chipmunks are common, then grouse and deer, and bears, elk, moose and a legendary white stag are very rare. Time of day matters (deer and elk like dawn and dusk, bears come out at night).
+
 ## How it starts
 
 You arrive at a trailhead with a tent in your pack and no camp set up. The day's goals, in order:
@@ -62,6 +71,7 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
 
 - `game/` – the game (plain HTML5 canvas + JavaScript)
   - `js/world.js` – seeded world generation (ponds, trails, dense forest with glades, dead wood, scatter), collision and camp-spot judging
+  - `js/hunting.js` – hunting mode (first-person view, crosshair, projectiles, animal sprites and the rarity table)
   - `js/butterflies.js` – the meadow butterflies (flutter, rest, startle, get caught)
   - `js/audio.js` – Web Audio synthesised ambience and effects; `js/env.js` – day/night clock, weather and lighting; `js/wildlife.js` – critters
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow

@@ -72,6 +72,11 @@
     strain(a) { a = a || 0; tone(320 + 520 * a, 360 + 600 * a, 0.1, 'sawtooth', 0.1); },
     snap() { burst(0.12, 'highpass', 3500, 0.4); tone(1100, 180, 0.3, 'triangle', 0.18); },
     dig() { burst(0.14, 'lowpass', 650, 0.4); },
+    twang() { tone(240, 90, 0.28, 'triangle', 0.2); burst(0.12, 'bandpass', 1800, 0.16); tone(1400, 900, 0.1, 'sine', 0.05, 0.05); },
+    sling() { burst(0.14, 'bandpass', 1300, 0.16); tone(500, 1000, 0.09, 'sine', 0.06); },
+    thunk() { burst(0.08, 'lowpass', 520, 0.4); tone(120, 60, 0.12, 'sine', 0.2); },
+    hit() { burst(0.1, 'lowpass', 900, 0.45); tone(320, 110, 0.2, 'square', 0.1); },
+    grunt() { tone(95, 55, 0.45, 'sawtooth', 0.2); tone(120, 60, 0.3, 'sawtooth', 0.12, 0.18); },
     stack() { burst(0.07, 'lowpass', 800, 0.4); burst(0.07, 'lowpass', 700, 0.35, 0.12); tone(130, 80, 0.1, 'square', 0.08, 0.12); },
   };
   function sfx(name, arg) { if (ac && SFX[name]) SFX[name](arg); }
