@@ -63,18 +63,19 @@
     function update(dt) {
       let vx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
       let vy = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
+      if (vx && vy) { if (lastDir === 'left' || lastDir === 'right') vy = 0; else vx = 0; }   // no diagonals: the most recently pressed axis wins
       if (fishing && (vx || vy)) stopFishing();            // walking away reels the line in
       if (task || fishing) { vx = 0; vy = 0; }
       player.moving = vx !== 0 || vy !== 0;
       if (player.moving) {
         const run = held.has('run');
         // whole-pixel steps on a fixed 60Hz tick: the same distance every tick, so scrolling never stutters
-        const px = run ? 2 : 1;
+        const px = run ? 3 : 2;
         // face the most recently pressed direction that is still held
         player.dir = held.has(lastDir) ? lastDir : (vy < 0 ? 'up' : vy > 0 ? 'down' : vx < 0 ? 'left' : 'right');
         for (let i = 0; i < px; i++) tryMove(Math.sign(vx), Math.sign(vy));
         player.t += dt;
-        const stepTime = run ? 0.09 : 0.14;
+        const stepTime = run ? 0.075 : 0.11;
         player.frame = Math.floor(player.t / stepTime) % 4;
       } else { player.t = 0; player.frame = 0; }
     }
@@ -187,7 +188,7 @@
     const CATCH = [['Perch', 38], ['Bluegill', 26], ['Rainbow trout', 20], ['Largemouth bass', 11], ['Old boot', 5]];
     // where a cast would land: the first water ahead of him (power 0 = min distance), out to CAST_REACH px further
     // at full power; the line stops at the far shore if the pond is smaller than that
-    const CAST_REACH = 96, CHARGE_TIME = 1.1;
+    const CAST_REACH = 200, CHARGE_TIME = 1.1;
     function waterSpot(power = 0) {
       if ((task || fishing) && !(fishing && fishing.state === 'charge')) return null;
       const [dx, dy] = DIRV[player.dir], sx = player.x, sy = player.y - 4;
