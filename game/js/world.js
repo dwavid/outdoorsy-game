@@ -85,6 +85,7 @@
     trail([[42, 38], [36, 33], [30, 31], [26, 31.5]]);                // west to the big pond
     trail([[42, 38], [52, 33], [60, 29], [66, 23], [69, 16]]);        // north-east through the meadow
     trail([[42, 40], [48, 44], [53, 49], [58, 48]]);                  // south-east to the little pond
+    trail([[41, 46], [36, 46.5], [31, 46]]);                          // west to the flower meadow (baby's butterfly spot)
     // tidy single path tiles
     for (let pass = 0; pass < 2; pass++) for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       if (at(x, y) !== PATH) continue;
@@ -152,6 +153,8 @@
         glades.push([x, y, 4.5]);
       }
     }
+    const MEADOW = { x: 30, y: 46, r: 5.5 };                                    // a big open flower meadow, kept clear of trees
+    glades.push([MEADOW.x, MEADOW.y, MEADOW.r]);
     function density(tx, ty) {
       const edge = Math.min(tx, ty, W - tx, H - ty);
       if (edge < 6) return 1;
@@ -203,6 +206,12 @@
       flats.push({ type: rand() < 0.07 ? 'mushroom' : flowerKinds[Math.floor(rand() * 4)], x: tx * T, y: ty * T });
     }
 
+    // the meadow is carpeted with flowers (butterflies live here)
+    for (let i = 0; i < 260; i++) {
+      const a = rand() * 6.283, d = Math.sqrt(rand()) * (MEADOW.r + 0.5), tx = MEADOW.x + Math.cos(a) * d, ty = MEADOW.y + Math.sin(a) * d * 0.85;
+      if (at(Math.floor(tx), Math.floor(ty)) !== GRASS) continue;
+      flats.push({ type: flowerKinds[Math.floor(rand() * 4)], x: tx * T, y: ty * T });
+    }
     objects.sort((a, b) => a.y - b.y);
     flats.sort((a, b) => a.y - b.y);
 
@@ -293,6 +302,7 @@
     }
 
     return { W, H, T, ground, at, objects, flats, blocked, CAMP, evalCamp, addObject, removeObject, choppableNear, livingNear, CHOP, camp: null,
+             meadow: { x: MEADOW.x * T + 16, y: MEADOW.y * T + 16, r: MEADOW.r * T },
              spawn: { x: spawn.x * T + 16, y: spawn.y * T + 16 } };
   }
 

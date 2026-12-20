@@ -13,11 +13,11 @@
     const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not load ' + src)); i.src = src;
   });
 
-  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png'), load('assets/player_chop.png'), load('assets/player_fish.png')])
-    .then(([tiles, objs, playerImg, chopImg, fishImg]) => start(tiles, objs, playerImg, chopImg, fishImg))
+  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png'), load('assets/player_chop.png'), load('assets/player_fish.png'), load('assets/baby.png')])
+    .then(([tiles, objs, playerImg, chopImg, fishImg, babyImg]) => start(tiles, objs, playerImg, chopImg, fishImg, babyImg))
     .catch(e => { document.getElementById('msg').textContent = String(e); });
 
-  function start(tilesImg, objsImg, playerImg, chopImg, fishImg) {
+  function start(tilesImg, objsImg, playerImg, chopImg, fishImg, babyImg) {
     const world = window.buildWorld(1337);
     const { W, H } = world;
 
@@ -41,6 +41,8 @@
       if (KEYS[e.code]) { e.preventDefault(); if (!held.has(KEYS[e.code])) lastDir = KEYS[e.code]; held.add(KEYS[e.code]); usedControls = true; }
       else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add('run');
       else if ((e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); interact(); }
+      else if ((e.code === 'Tab' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); switchChar(); }
+      else if (e.code === 'Tab') e.preventDefault();
       else if (e.code === 'KeyJ' && !e.repeat) toggleJournal();
       else if (e.code === 'KeyM' && !e.repeat) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1200);
       else if (e.code === 'Escape') { if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
@@ -57,7 +59,16 @@
     const FW = 36, FH = 52, FOOT_Y = 44;                     // sprite frame size, and the row where his feet touch the ground
     const ROW = { down: 0, left: 1, right: 2, up: 3 };
     const player = { x: world.spawn.x, y: world.spawn.y, dir: 'down', frame: 0, t: 0, moving: false };
-    const HB = { w: 12, h: 8 };                              // feet hitbox, centred on (x, y - 3)
+    const HB_DAD = { w: 12, h: 8 }, HB_BABY = { w: 8, h: 6 };
+    let HB = HB_DAD;                                         // feet hitbox, centred on (x, y - 3)
+    // two playable characters: the grownup (dad) and the baby toddler. `player` is whoever you are controlling right now;
+    // the other one stands where you left them.
+    const BW = 24, BH = 36, BFOOT = 33;                      // toddler sprite frame, and the row where his feet touch the ground
+    const chars = { dad: null, baby: { x: world.spawn.x + 28, y: world.spawn.y + 6, dir: 'down' } };
+    let active = 'dad', swapFx = null, swing = null;
+    const isBaby = () => active === 'baby';
+    const BUTTERFLY_GOAL = 5, SWING_T = 0.55;
+    let butterflyCount = 0, meadowFound = false, babyGoalMet = false, babyReturned = false, babyTime = 0, babyHinted = false, babyIntro = false;
 
     function tryMove(dx, dy) {
       const bx = player.x - HB.w / 2, by = player.y - HB.h + 1;
@@ -72,17 +83,17 @@
       let vy = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
       if (vx && vy) { if (lastDir === 'left' || lastDir === 'right') vy = 0; else vx = 0; }   // no diagonals: the most recently pressed axis wins
       if (fishing && (vx || vy)) stopFishing();            // walking away reels the line in
-      if (task || fishing) { vx = 0; vy = 0; }
+      if (task || fishing || swapFx || swing) { vx = 0; vy = 0; }
       player.moving = vx !== 0 || vy !== 0;
       if (player.moving) {
         const run = held.has('run');
         // whole-pixel steps on a fixed 60Hz tick: the same distance every tick, so scrolling never stutters
-        const px = run ? 3 : 2;
+        const px = isBaby() ? (run ? 2 : 1) : (run ? 3 : 2);
         // face the most recently pressed direction that is still held
         player.dir = held.has(lastDir) ? lastDir : (vy < 0 ? 'up' : vy > 0 ? 'down' : vx < 0 ? 'left' : 'right');
         for (let i = 0; i < px; i++) tryMove(Math.sign(vx), Math.sign(vy));
         player.t += dt;
-        const stepTime = run ? 0.075 : 0.11;
+        const stepTime = isBaby() ? (run ? 0.1 : 0.17) : run ? 0.075 : 0.11;
         player.frame = Math.floor(player.t / stepTime) % 4;
       } else { player.t = 0; player.frame = 0; }
     }
@@ -156,11 +167,13 @@
       const list = [];
       for (const o of world.objects) if (o.x > l && o.x < r && o.y > t && o.y < b) list.push(o);
       list.push({ type: '_player', y: player.y });
+      const other = chars[isBaby() ? 'dad' : 'baby']; if (other) list.push({ type: '_other', y: other.y });
       for (const d of wildlife.drawables(l, r, t, b)) list.push(d);
       if (pilePos) list.push({ type: '_pile', y: pilePos.y });
       list.sort((a, c) => a.y - c.y);
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
+        else if (o.type === '_other') drawIdleOther();
         else if (o.type === '_critter') wildlife.draw(o.c);
         else if (o.type === '_pile') drawPile();
         else if (o.type === 'campfire') spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
@@ -171,6 +184,7 @@
           spr(o.type, o.x + sh, o.y, alpha);
         }
       }
+      butterflies.draw();
       drawChips();
     }
     // wood chips that fly when chopping
@@ -189,12 +203,49 @@
     }
     function drawPlayer() {
       const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
+      if (isBaby()) { drawBaby(px, py, player.dir, player.frame, swing); return; }
       if (fishing) { drawFishing(px, py); return; }
       if (task && task.chop) {
         ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
         return;
       }
       ctx.drawImage(playerImg, player.frame * FW, ROW[player.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
+    }
+
+    // the one you are not controlling just stands where you left them
+    function drawIdleOther() {
+      const c = chars[isBaby() ? 'dad' : 'baby'], px = Math.round(c.x) - cam.x, py = Math.round(c.y) - cam.y;
+      if (isBaby()) ctx.drawImage(playerImg, 0, ROW[c.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
+      else drawBaby(px, py, c.dir, 0, null, c);
+    }
+
+    // ---------------------------------------------------------- the toddler's butterfly net
+    // pose of the net in world coordinates: wx, wy = his feet; t = seconds into a swing (null = held upright at his side)
+    function netPose(wx, wy, dir, t) {
+      const side = dir === 'left' ? -1 : 1, hx = wx + (dir === 'left' ? -6 : dir === 'right' ? 6 : 8), hy = wy - 13;
+      let tx, ty;
+      if (t === null) { tx = hx + side * 3; ty = hy - 18; }
+      else {
+        const phi = { right: 0, down: 90, left: 180, up: 270 }[dir];
+        const u = t < 0.12 ? 0 : t < 0.4 ? (t - 0.12) / 0.28 : 1, e = u * u * (3 - 2 * u);
+        const th = (phi - 70 + 140 * e) * Math.PI / 180;
+        tx = hx + Math.cos(th) * 20; ty = hy + Math.sin(th) * 12;
+      }
+      const L = Math.hypot(tx - hx, ty - hy) || 1;
+      return { hx, hy, tx, ty, cx: tx + (tx - hx) / L * 4, cy: ty + (ty - hy) / L * 4 };
+    }
+    function drawNet(wx, wy, dir, t) {
+      const n = netPose(wx, wy, dir, t), X = v => Math.round(v - cam.x), Y = v => Math.round(v - cam.y);
+      pline(X(n.hx), Y(n.hy) + 1, X(n.tx), Y(n.ty) + 1, '#6b4a2a'); pline(X(n.hx), Y(n.hy), X(n.tx), Y(n.ty), '#cfa264');
+      ctx.fillStyle = 'rgba(236,246,255,0.45)'; ctx.strokeStyle = '#f4f1e6'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(X(n.cx) + 0.5, Y(n.cy) + 0.5, 5, 5, 0, 0, 7); ctx.fill(); ctx.stroke();
+      dot(X(n.cx) - 1, Y(n.cy) - 1, 1, 1, 'rgba(255,255,255,0.7)');
+    }
+    function drawBaby(px, py, dir, frame, sw, rec) {
+      const wx = rec ? rec.x : player.x, wy = rec ? rec.y : player.y, t = sw ? sw.t : null;
+      if (dir === 'up') drawNet(wx, wy, dir, t);                                  // facing away: the net is behind him
+      ctx.drawImage(babyImg, frame * BW, ROW[dir] * BH, BW, BH, px - BW / 2, py - BFOOT, BW, BH);
+      if (dir !== 'up') drawNet(wx, wy, dir, t);
     }
 
     // ---------------------------------------------------------- fishing
@@ -471,7 +522,18 @@
     const dug = [];
     const isEvening = () => env.hour >= 17 || env.hour < 4.5;
     const campUp = () => phase !== 'search' && phase !== 'confirm' && phase !== 'pitch';
+    function renderBabySteps() {
+      const done = [meadowFound, babyGoalMet, babyReturned];
+      const labels = ['Find the flower meadow', `Catch ${BUTTERFLY_GOAL} butterflies with your net (${Math.min(butterflyCount, BUTTERFLY_GOAL)}/${BUTTERFLY_GOAL})`, 'Go back to Dad (press Tab)'];
+      const now = done.indexOf(false);
+      $('steps').innerHTML = labels.map((s, i) =>
+        `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="box">${done[i] ? '✓' : i === now ? '›' : '·'}</span><span>${s}</span></li>`).join('');
+      $('inv').innerHTML = `<span>Butterflies caught <b>${butterflyCount}</b></span>`;
+    }
     function renderSteps() {
+      $('objective').querySelector('h2').textContent = isBaby() ? "Baby's day" : 'Today';
+      $('swhint').innerHTML = isBaby() ? '<kbd>Tab</kbd> switch back to Dad' : '<kbd>Tab</kbd> play as the baby';
+      if (isBaby()) { renderBabySteps(); return; }
       const fireDone = phase === 'done', waiting = phase === 'camp' && woodMet && wormMet && !isEvening();
       const done = [campUp(), woodMet, wormMet, fireDone];
       const labels = ['Set up camp (find a spot, pitch a tent)', `Stack firewood at camp (${Math.min(pile, PILE_GOAL)}/${PILE_GOAL})`,
@@ -546,7 +608,66 @@
         toast(`+${spec.wood} firewood` + (pilePos ? '. Carry it back to the pile at camp.' : '. Set up camp, then stack it in a pile there.'), 3200);
       }, { chop: o, hitEvery: CHOP_SWING, nextHit: CHOP_SWING, hits: 0, grey: true });
     }
+    function switchChar() {
+      if (swapFx || swing) return;
+      if (task || fishing) { toast('Finish what you are doing first.', 1800); return; }
+      swapFx = { t: 0, swapped: false };
+    }
+    function doSwap() {
+      chars[active] = { x: player.x, y: player.y, dir: player.dir };
+      active = isBaby() ? 'dad' : 'baby';
+      Object.assign(player, chars[active], { frame: 0, t: 0, moving: false });
+      HB = isBaby() ? HB_BABY : HB_DAD;
+      held.clear(); cancelCheck();
+      if (isBaby()) {
+        babyIntro = true;
+        toast(meadowFound ? 'The baby is up and about. Back to the butterflies!' : 'You are the baby now. Find a meadow full of flowers and butterflies, and catch 5!', 4200);
+      } else if (babyGoalMet && !babyReturned) { babyReturned = true; toast('Back with Dad. Great butterfly catching, little guy!', 3800); }
+      else toast('Back to Dad.', 1600);
+      renderSteps(); updatePrompt();
+    }
+    // the baby: press E to swing the net
+    function babyInteract() {
+      if (swing) return;
+      swing = { t: 0 }; audio.sfx('swish'); updatePrompt();
+    }
+    function onCatch(hit) {
+      butterflyCount++;
+      for (let i = 0; i < 10; i++) chipsFx.push({ x: hit.x, y: hit.y, vx: (Math.random() - 0.5) * 80, vy: -30 - Math.random() * 50, life: 0.4 + Math.random() * 0.3, c: i % 2 ? hit.pal.a : '#fffbe0' });
+      if (!babyGoalMet && butterflyCount >= BUTTERFLY_GOAL) {
+        babyGoalMet = true; audio.sfx('rare');
+        toast(`That's ${BUTTERFLY_GOAL} butterflies! Press Tab to go back to Dad.`, 4600);
+      } else { audio.sfx('twinkle'); toast(babyGoalMet ? `Got another one! (${butterflyCount} total)` : `Got one! (${butterflyCount}/${BUTTERFLY_GOAL})`, 1800); }
+      renderSteps();
+    }
+    function updateBaby(dt) {
+      butterflies.update(dt, isBaby() ? player : null);
+      if (swing) {
+        swing.t += dt;
+        if (swing.t >= 0.12 && swing.t < 0.42) {
+          const n = netPose(player.x, player.y, player.dir, swing.t), hit = butterflies.catchAt(n.cx, n.cy, 13);
+          if (hit) onCatch(hit);
+        }
+        if (swing.t >= SWING_T) { swing = null; updatePrompt(); }
+      }
+      if (!isBaby()) return;
+      if (!meadowFound && butterflies.inMeadow(player.x, player.y, 0.9)) {
+        meadowFound = true; renderSteps();
+        toast(butterflies.awake ? 'A meadow full of flowers and butterflies! Press E to swing your net.' : 'A meadow full of flowers! The butterflies are asleep right now. Come back in the daytime.', 4200);
+      }
+      if (!meadowFound && !babyHinted && (babyTime += dt) > 60) { babyHinted = true; toast('Hint: butterflies live in an open field of flowers, a little west of the trailhead.', 5000); }
+    }
+    function babyPrompt() {
+      if (swapFx || swing) return '';
+      const here = butterflies.inMeadow(player.x, player.y, 1.05);
+      if (babyGoalMet) return '<kbd>E</kbd> Swing the net &nbsp;·&nbsp; <kbd>Tab</kbd> Back to Dad';
+      if (here && !butterflies.awake) return env.rain >= 0.5 ? 'The butterflies are hiding from the rain' : 'The butterflies are asleep. Come back in the daytime';
+      if (here) return `<kbd>E</kbd> Swing the net at a butterfly (${butterflyCount}/${BUTTERFLY_GOAL})`;
+      return meadowFound ? 'Back to the flower meadow to catch butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad' : 'Find a meadow full of flowers and butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad';
+    }
     function interact() {
+      if (swapFx) return;
+      if (isBaby()) { babyInteract(); return; }
       if (task) return;
       if (fishing) { fishAction(); return; }
       if (phase === 'fire' && nearPit()) {
@@ -591,7 +712,8 @@
     }
     function updatePrompt() {
       const p = $('prompt'); let html = '';
-      if (task) html = '';
+      if (isBaby()) html = babyPrompt();
+      else if (task) html = '';
       else if (phase === 'fire' && nearPit()) html = pile >= FIRE_WOOD ? '<kbd>E</kbd> Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`;
       else if (phase === 'done' && nearPit() && fishCaught > 0) html = '<kbd>E</kbd> Cook a fish over the fire';
       else if (nearPile() && wood > 0) html = pile >= PILE_MAX ? 'The firewood pile is full' : `<kbd>E</kbd> Stack firewood (carrying ${wood})`;
@@ -608,7 +730,7 @@
       p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
     }
     function updateCamp(dt) {
-      updateFishing(dt); steam(dt);
+      updateFishing(dt); steam(dt); updateBaby(dt);
       if (phase === 'camp' && woodMet && wormMet && isEvening()) { phase = 'fire'; renderSteps(); toast('Evening is here. Time to light the campfire!', 4000); }
       if (task) {
         task.t += dt;
@@ -658,6 +780,7 @@
       ctx, cam, world, player, env, audio, VIEW_W, VIEW_H, T,
       toast, splash: (x, y) => splash(x, y), food: () => fishCaught, steal: () => { fishCaught = Math.max(0, fishCaught - 1); renderSteps(); updatePrompt(); },
     });
+    const butterflies = window.createButterflies({ ctx, cam, world, env, VIEW_W, VIEW_H });
     function drawLighting(time) {
       const lights = [];
       if (world.camp) {
@@ -689,9 +812,11 @@
     function frame(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
       acc += dt; while (acc >= STEP) { update(STEP); acc -= STEP; }
+      if (swapFx) { swapFx.t += dt; if (!swapFx.swapped && swapFx.t >= 0.2) { swapFx.swapped = true; doSwap(); } if (swapFx.t >= 0.4) swapFx = null; }
       updateCamp(dt); updateChips(dt); updateCamera(dt, false); env.update(dt); wildlife.update(dt); updateAmbience(dt);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       drawWorld(time); drawCooking(); drawGhost(time); drawLighting(time); drawGlow(time); env.drawWeather();
+      if (swapFx) { ctx.fillStyle = `rgba(16,23,15,${Math.max(0, 1 - Math.abs(swapFx.t - 0.2) / 0.2).toFixed(3)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
       if (usedControls && player.moving) moved += dt;
       if (moved > 4) hint.classList.add('hide');
       requestAnimationFrame(frame);
@@ -699,7 +824,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();

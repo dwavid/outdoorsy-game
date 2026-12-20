@@ -65,6 +65,8 @@
     hiss() { burst(0.5, 'highpass', 5200, 0.22); },
     squeak() { tone(1800, 2600, 0.06, 'sine', 0.06); },
     flap() { burst(0.15, 'bandpass', 900, 0.12, 0, 1.5); },
+    swish() { burst(0.2, 'bandpass', 1900, 0.13, 0, 1.0); },
+    twinkle() { [1047, 1319, 1760].forEach((f, i) => tone(f, f, 0.14, 'sine', 0.12, i * 0.07)); },
     tick() { tone(900, 700, 0.04, 'square', 0.06); },
     pull() { tone(190, 110, 0.28, 'sawtooth', 0.15); burst(0.2, 'bandpass', 700, 0.2, 0, 1.5); },
     strain(a) { a = a || 0; tone(320 + 520 * a, 360 + 600 * a, 0.1, 'sawtooth', 0.1); },

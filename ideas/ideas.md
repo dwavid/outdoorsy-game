@@ -14,7 +14,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 ## Exploring / World
 
 ## Critters & Characters
-- [ ] Playable baby toddler. Walks around in a diaper with a small net for catching butterflies.
+- [x] Playable baby toddler. Walks around in a diaper with a small net for catching butterflies.
 - [ ] Playable 9-year-old boy.
 - [ ] The grownup (the dad) can carry the baby toddler around in a baby carrier backpack.
 
