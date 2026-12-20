@@ -13,6 +13,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 - [ ] Firewood stack depletes while the fire is going: about 1 firewood every 30 seconds. When the stack is empty, the fire burns out after another 30 seconds.
 
 ## Exploring / World
+- [ ] Foraging. Collect edible berries, plants and mushrooms. If you eat the wrong ones, you puke.
 - [ ] Hunting. The baby can only hunt with a slingshot. The 9-year-old and Dad can hunt with either a slingshot or a bow and arrow.
 
 ## Critters & Characters
