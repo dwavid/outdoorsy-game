@@ -30,6 +30,14 @@
   #check .row { display: flex; gap: 8px; margin: 3px 0; align-items: baseline; }
   #check .yes { color: #8cc965; } #check .no { color: #ff9a82; }
   #check .foot { margin-top: 8px; color: #f58c3c; font-weight: 700; }
+  #clock { right: 14px; bottom: 14px; padding: 6px 12px; font-size: 13px; }
+  #journal { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 18px; display: none; min-width: 320px; }
+  #journal.show { display: block; }
+  #journal h3 { margin: 0 0 8px; font-size: 15px; }
+  #journal .row { display: flex; justify-content: space-between; gap: 24px; margin: 3px 0; }
+  #journal .dim { color: #8f8a78; }
+  #journal .foot { margin-top: 8px; color: #f58c3c; font-size: 12px; }
+  #inv { flex-wrap: wrap; gap: 2px 14px; }
   #prompt { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 7px 14px; display: none; }
   #prompt.show { display: block; }
   #prompt kbd, #check kbd { background: #f3ecdc; color: #10170f; border-radius: 4px; padding: 0 6px; font: inherit; font-weight: 700; }
@@ -45,11 +53,16 @@
 <div id="objective" class="panel"><h2>Today</h2><ul id="steps"></ul><div id="inv"></div></div>
 <div id="toast" class="panel"></div>
 <div id="check" class="panel"></div>
+<div id="journal" class="panel"></div>
+<div id="clock" class="panel"></div>
 <div id="prompt" class="panel"></div>
 <div id="progress" class="panel"><div id="ptext"></div><div class="bar"><div class="fill" id="pfill"></div></div></div>
 <div id="msg">Loading&hellip;</div>
 <script src="assets/world.js"></script>
 <script src="js/world.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/env.js"></script>
+<script src="js/wildlife.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
