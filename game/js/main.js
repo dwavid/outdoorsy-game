@@ -44,7 +44,8 @@
       else if (e.code === 'KeyQ' && !e.repeat) { e.preventDefault(); cycleAction(); }
       else if ((e.code === 'Tab' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); switchChar(); }
       else if (e.code === 'Tab') e.preventDefault();
-      else if (e.code === 'KeyJ' && !e.repeat) toggleJournal();
+      else if (e.code === 'KeyJ' && !e.repeat) toggleJournal('fish');
+      else if (e.code === 'KeyK' && !e.repeat) toggleJournal('collection');
       else if (e.code === 'KeyM' && !e.repeat) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1200);
       else if (e.code === 'Escape') { if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
     });
@@ -173,12 +174,14 @@
       for (const k of ORDER) if (k !== active && chars[k]) list.push({ type: '_other', who: k, y: chars[k].y });
       for (const d of wildlife.drawables(l, r, t, b)) list.push(d);
       if (pilePos) list.push({ type: '_pile', y: pilePos.y });
+      for (const it of items) if (!collected.has(it.i) && it.x > l - 8 && it.x < r + 8 && it.y > t && it.y < b + 8) list.push({ type: '_item', it, y: it.y });
       list.sort((a, c) => a.y - c.y);
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
         else if (o.type === '_other') drawIdleOther(o.who);
         else if (o.type === '_critter') wildlife.draw(o.c);
         else if (o.type === '_pile') drawPile();
+        else if (o.type === '_item') drawItem(o.it);
         else if (o.type === 'campfire') spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
         else {
           let alpha = 1;
@@ -207,8 +210,8 @@
     function drawPlayer() {
       const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
       if (isBaby()) { drawBaby(px, py, player.dir, player.frame, swing); return; }
-      if (isKid()) { ctx.drawImage(kidImg, player.frame * KW, ROW[player.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH); return; }
       if (fishing) { drawFishing(px, py); return; }
+      if (isKid()) { ctx.drawImage(kidImg, player.frame * KW, ROW[player.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH); return; }
       if (task && task.chop) {
         ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
         return;
@@ -290,7 +293,12 @@
         return j ? `<div class="row"><span>${f.n}</span><span>${j.count} caught &middot; best ${j.best.toFixed(1)} lb</span></div>` : `<div class="row dim"><span>???</span><span>not caught yet</span></div>`; });
       journalEl().innerHTML = '<h3>Fishing journal</h3>' + rows.join('') + '<div class="foot">Press J to close</div>';
     }
-    function toggleJournal() { const el = journalEl(); const on = !el.classList.contains('show'); if (on) renderJournal(); el.classList.toggle('show', on); }
+    let journalMode = null;
+    function toggleJournal(mode) {
+      const el = journalEl();
+      if (el.classList.contains('show') && journalMode === mode) { el.classList.remove('show'); return; }
+      journalMode = mode; if (mode === 'collection') renderCollection(); else renderJournal(); el.classList.add('show');
+    }
     // where a cast would land: the first water ahead of him (power 0 = min distance), out to CAST_REACH px further
     // at full power; the line stops at the far shore if the pond is smaller than that
     const CAST_REACH = 200, CHARGE_TIME = 1.1;
@@ -419,7 +427,8 @@
       const pose = f.state === 'reel' ? 2 : (f.state === 'charge' || (f.state === 'cast' && f.t < 0.3)) ? 0 : 1;
       const mirror = d === 'left', key = mirror ? 'right' : d;
       const [hnd, tip] = ROD[key][pose];
-      const X = x => px - 24 + (mirror ? 48 - x : x), Y = y => py - 52 + y;
+      const kid = isKid();
+      const X = x => px - 24 + (mirror ? 48 - x : x), Y = y => py - 52 + y + (kid ? 9 : 0);   // the kid is shorter, so his hands are lower
       let tx = X(tip[0]), ty = Y(tip[1]);
       const biting = f.state === 'bite' || f.state === 'fight';
       const strain = f.state === 'fight' && f.fight.mode !== 'calm';
@@ -428,8 +437,10 @@
       const rod = () => { pline(hx, hy + 1, tx, ty + 1, '#6b4a2a'); pline(hx, hy, tx, ty, '#cfa264'); };
       if (d === 'up') rod();                                                   // facing away: the rod is out in front of him, behind his body
       const row = ROW[d], col = pose;
-      ctx.drawImage(fishImg, col * CW, row * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
+      if (kid) ctx.drawImage(kidImg, 0, ROW[d] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH);
+      else ctx.drawImage(fishImg, col * CW, row * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
       if (d !== 'up') rod();
+      if (kid && d !== 'up') dot(hx - 1, hy - 1, 2, 2, '#f6c9a2');
       if (f.state === 'charge') { drawCharge(f, px, py); return; }
       // line and bobber
       let bx = f.bx - cam.x, by = f.by - cam.y;
@@ -540,7 +551,12 @@
       $('objective').querySelector('h2').textContent = isBaby() ? "Baby's day" : isKid() ? "Kid's day" : 'Today';
       $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]}`;
       if (isBaby()) { renderBabySteps(); return; }
-      if (isKid()) { $('steps').innerHTML = '<li class="now"><span class="box">›</span><span>Wander around and explore</span></li>'; $('inv').innerHTML = ''; return; }
+      if (isKid()) {
+        $('swhint').innerHTML += ' &nbsp;·&nbsp; <kbd>K</kbd> collection';
+        $('steps').innerHTML = '<li class="now"><span class="box">›</span><span>Dig for worms, go fishing, and collect rocks and feathers</span></li>';
+        $('inv').innerHTML = `<span>Worms <b>${worms}</b></span> <span>Fish <b>${fishCaught}</b></span> <span>Rocks <b>${countOf('rock')}</b></span> <span>Feathers <b>${countOf('feather')}</b></span>`;
+        return;
+      }
       const fireDone = phase === 'done', waiting = phase === 'camp' && woodMet && wormMet && !isEvening();
       const done = [campUp(), woodMet, wormMet, fireDone];
       const labels = ['Set up camp (find a spot, pitch a tent)', `Stack firewood at camp (${Math.min(pile, PILE_GOAL)}/${PILE_GOAL})`,
@@ -584,7 +600,7 @@
     const waterNear = (tx, ty, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (world.at(tx + dx, ty + dy) === 1) return true; return false; };
     function digSpot() { const [dx, dy] = DIRV[player.dir]; return { x: Math.round(player.x + dx * 14), y: Math.round(player.y - 4 + dy * 14) }; }
     function digState() {                                         // 'ok', 'dug' (already dug here), or '' (not possible)
-      if (task || fishing || !campUp()) return '';
+      if (task || fishing || (!campUp() && !isKid())) return '';
       const sp = digSpot(); if (world.at(Math.floor(sp.x / T), Math.floor(sp.y / T)) !== 0) return '';
       return dug.some(d => Math.hypot(d.x - sp.x, d.y - sp.y) < 20) ? 'dug' : 'ok';
     }
@@ -599,6 +615,71 @@
         renderSteps(); updatePrompt();
         toast(first ? `Found ${n} worm${n > 1 ? 's' : ''}. That is enough bait. Try fishing at the pond!` : `Found ${n} worm${n > 1 ? 's' : ''}!`, 3000);
       }, { dig: sp, dp: 0, ds: 0 });
+    }
+    // ---------------------------------------------------------- the kid's collection: rocks and feathers lying around the meadow
+    const COLLECT = {
+      rock_river:  { n: 'Smooth river stone', kind: 'rock' },
+      rock_granite: { n: 'Speckled granite', kind: 'rock' },
+      rock_quartz: { n: 'Quartz crystal', kind: 'rock', rare: true },
+      feather_sparrow: { n: 'Sparrow feather', kind: 'feather' },
+      feather_jay: { n: 'Blue jay feather', kind: 'feather' },
+      feather_cardinal: { n: 'Cardinal feather', kind: 'feather' },
+      feather_hawk: { n: 'Hawk feather', kind: 'feather', rare: true },
+    };
+    const FEATHER_COL = { feather_sparrow: ['#a8805a', '#7a5a3c'], feather_jay: ['#4e8fd6', '#2c5ea0'], feather_cardinal: ['#d8402f', '#9c2a20'], feather_hawk: ['#7a5a3c', '#e8d8b8'] };
+    const items = [];
+    (function scatter() {
+      let a = 90210; const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const spec = [['rock_river', 16, true], ['rock_granite', 16], ['rock_quartz', 5], ['feather_sparrow', 16], ['feather_jay', 12], ['feather_cardinal', 8], ['feather_hawk', 4]];
+      for (const [id, count, shore] of spec) for (let i = 0; i < count; i++) for (let tries = 0; tries < 300; tries++) {
+        const x = Math.floor(rnd() * world.W * T), y = Math.floor(rnd() * world.H * T), tx = Math.floor(x / T), ty = Math.floor(y / T);
+        if (world.at(tx, ty) !== 0) continue;
+        if (shore && !waterNear(tx, ty, 2)) continue;
+        if (world.blocked(x - 4, y - 4, 8, 6)) continue;
+        if (Math.hypot(x - world.spawn.x, y - world.spawn.y) < 40) continue;
+        items.push({ id, x, y, i: items.length }); break;
+      }
+    })();
+    let collected = new Set();
+    try { collected = new Set(JSON.parse(localStorage.getItem('outdoorsy-collected') || '[]')); } catch (e) { collected = new Set(); }
+    const countOf = kind => items.filter(it => collected.has(it.i) && COLLECT[it.id].kind === kind).length;
+    function collectNear() {
+      let best = null, bd = 22;
+      for (const it of items) { if (collected.has(it.i)) continue; const d = Math.hypot(it.x - player.x, it.y - (player.y - 4)); if (d < bd) { bd = d; best = it; } }
+      return best;
+    }
+    function pickUp(it) {
+      collected.add(it.i);
+      try { localStorage.setItem('outdoorsy-collected', JSON.stringify([...collected])); } catch (e) { /* private mode */ }
+      const c = COLLECT[it.id], first = items.filter(o => o.id === it.id && collected.has(o.i)).length === 1;
+      audio.sfx(c.rare ? 'rare' : 'twinkle');
+      for (let k = 0; k < 6; k++) chipsFx.push({ x: it.x, y: it.y - 3, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 30, life: 0.4, c: c.rare ? '#e9f4ff' : '#f3ecdc' });
+      toast(`Picked up a ${c.n.toLowerCase()}${first ? ' (new for your collection!)' : ''}`, 2600);
+      renderSteps(); updatePrompt();
+    }
+    function drawItem(it) {
+      const px = it.x - cam.x, py = it.y - cam.y;
+      dot(px - 3, py + 2, 7, 1, 'rgba(0,0,0,0.2)');
+      if (it.id !== 'rock_quartz' && Math.floor(time * 1.5 + it.i * 0.7) % 6 === 0) dot(px + 3, py - 5, 1, 1, 'rgba(255,255,255,0.85)');   // a little glint so they can be spotted
+      if (it.id === 'rock_river') { dot(px - 3, py - 1, 6, 3, '#8f98a0'); dot(px - 2, py - 2, 4, 1, '#b3bcc3'); dot(px - 3, py + 1, 6, 1, '#6e777f'); }
+      else if (it.id === 'rock_granite') { dot(px - 3, py - 2, 6, 4, '#7d7a74'); dot(px - 2, py - 3, 3, 1, '#9a968e'); dot(px - 2, py - 1, 1, 1, '#d3cdc0'); dot(px + 1, py, 1, 1, '#4f4c48'); dot(px - 3, py + 1, 6, 1, '#5b5852'); }
+      else if (it.id === 'rock_quartz') {
+        dot(px - 1, py - 5, 2, 6, '#e9f4ff'); dot(px - 3, py - 3, 2, 4, '#cfe6f7'); dot(px + 1, py - 4, 2, 5, '#bfdcf2'); dot(px - 1, py - 5, 1, 2, '#ffffff');
+        if (Math.floor(time * 2 + it.i) % 4 === 0) dot(px + 3, py - 6, 1, 1, '#ffffff');
+      } else {
+        const [c1, c2] = FEATHER_COL[it.id], len = it.id === 'feather_hawk' ? 9 : 7;
+        for (let k = 0; k < len; k++) {
+          const x = px - Math.floor(len / 2) + k, y = py + 1 - Math.round(k * 0.45);
+          dot(x, y - 1, 1, 2, k % 3 === 2 ? c2 : c1); dot(x, y, 1, 1, '#f3efe3');
+        }
+        if (it.id === 'feather_jay' && Math.floor(time * 2 + it.i) % 5 === 0) dot(px + 3, py - 4, 1, 1, '#ffffff');
+      }
+    }
+    function renderCollection() {
+      const row = id => { const c = COLLECT[id], tot = items.filter(o => o.id === id).length, got = items.filter(o => o.id === id && collected.has(o.i)).length;
+        return got ? `<div class="row"><span>${c.n}${c.rare ? ' ★' : ''}</span><span>${got} / ${tot}</span></div>` : `<div class="row dim"><span>???</span><span>not found yet</span></div>`; };
+      journalEl().innerHTML = '<h3>Rocks</h3>' + Object.keys(COLLECT).filter(k => COLLECT[k].kind === 'rock').map(row).join('') +
+        '<h3 style="margin-top:10px">Feathers</h3>' + Object.keys(COLLECT).filter(k => COLLECT[k].kind === 'feather').map(row).join('') + '<div class="foot">Press K to close</div>';
     }
     const reach = () => ({ x: player.x, y: player.y - 4 });
     const chopTarget = () => (task || phase === 'confirm') ? null : world.choppableNear(player.x, player.y - 4, 30);
@@ -690,10 +771,11 @@
     }
     function getActions() {
       const A = [];
-      if (phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
-      if (phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
-      if (nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
-      if (chopTarget()) A.push({ id: 'chop', html: 'Chop for firewood', run: () => { const t = chopTarget(); if (t) chop(t); } });
+      if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
+      if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
+      if (isDad() && phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
+      if (isDad() && nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
+      if (isDad() && chopTarget()) A.push({ id: 'chop', html: 'Chop for firewood', run: () => { const t = chopTarget(); if (t) chop(t); } });
       if (phase !== 'confirm' && waterSpot()) A.push({ id: 'fish', html: worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground', run: startCharge, raw: true });
       const ds = digState();
       if (ds === 'ok') A.push({ id: 'dig', html: 'Dig for worms' + (waterNear(Math.floor(digSpot().x / T), Math.floor(digSpot().y / T), 8) ? '' : ' (softer ground near water is better)'), run: dig });
@@ -702,7 +784,7 @@
     }
     function selectedAction(A) { return A.find(x => x.id === selAction) || A[0]; }
     function cycleAction() {
-      if (swapFx || !isDad() || task || fishing) return;
+      if (swapFx || isBaby() || task || fishing) return;
       const A = getActions(); if (A.length < 2) return;
       selAction = A[(A.indexOf(selectedAction(A)) + 1) % A.length].id;
       updatePrompt();
@@ -710,11 +792,11 @@
     function interact() {
       if (swapFx) return;
       if (isBaby()) { babyInteract(); return; }
-      if (isKid()) return;                                  // no kid actions yet
       if (task) return;
       if (fishing) { fishAction(); return; }
       const A = getActions();
       if (A.length) { selectedAction(A).run(); return; }
+      if (!isDad()) return;
       if (phase !== 'confirm' && world.livingNear(player.x, player.y - 4, 26)) toast('That tree is alive. Look for dead, leaning or fallen wood to chop.', 3200);
       if (phase === 'search' || phase === 'confirm') {
         if (phase === 'confirm' && check && check.ok) {
@@ -738,7 +820,7 @@
     function updatePrompt() {
       const p = $('prompt'); let html = '';
       if (isBaby()) html = babyPrompt();
-      else if (isKid()) html = '<kbd>Tab</kbd> Switch character';
+      else if (isKid() && !fishing && !getActions().length) html = '<kbd>Tab</kbd> Switch character';
       else if (task) html = '';
       else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> Switch (${A.indexOf(sel) + 1}/${A.length})` : ''); }
       else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; farther = deeper water';
@@ -844,7 +926,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();
