@@ -13,6 +13,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 - [ ] Firewood stack depletes while the fire is going: about 1 firewood every 30 seconds. When the stack is empty, the fire burns out after another 30 seconds.
 
 ## Exploring / World
+- [ ] Hunting. The baby can only hunt with a slingshot. The 9-year-old and Dad can hunt with either a slingshot or a bow and arrow.
 
 ## Critters & Characters
 - [x] Playable baby toddler. Walks around in a diaper with a small net for catching butterflies.
