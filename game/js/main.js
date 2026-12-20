@@ -785,7 +785,7 @@
       else if (name === 'rain') toast('It is starting to rain.', 2800);
       else if (name === 'rainStop') toast('The rain has stopped.', 2400);
     }
-    const env = window.createEnv(ctx, VIEW_W, VIEW_H, onEnvEvent); env.setWorld(world);
+    const env = window.createEnv(ctx, VIEW_W, VIEW_H, onEnvEvent);
     const wildlife = window.createWildlife({
       ctx, cam, world, player, env, audio, VIEW_W, VIEW_H, T,
       toast, splash: (x, y) => splash(x, y), food: () => fishCaught, steal: () => { fishCaught = Math.max(0, fishCaught - 1); renderSteps(); updatePrompt(); },
@@ -825,7 +825,7 @@
       if (swapFx) { swapFx.t += dt; if (!swapFx.swapped && swapFx.t >= 0.2) { swapFx.swapped = true; doSwap(); } if (swapFx.t >= 0.4) swapFx = null; }
       updateCamp(dt); updateChips(dt); updateCamera(dt, false); env.update(dt); wildlife.update(dt); updateAmbience(dt);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-      drawWorld(time); drawCooking(); drawGhost(time); drawLighting(time); drawGlow(time); env.drawWeather(cam);
+      drawWorld(time); drawCooking(); drawGhost(time); drawLighting(time); drawGlow(time); env.drawWeather();
       if (swapFx) { ctx.fillStyle = `rgba(16,23,15,${Math.max(0, 1 - Math.abs(swapFx.t - 0.2) / 0.2).toFixed(3)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
       if (usedControls && player.moving) moved += dt;
       if (moved > 4) hint.classList.add('hide');
