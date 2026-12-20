@@ -41,6 +41,7 @@
       if (KEYS[e.code]) { e.preventDefault(); if (!held.has(KEYS[e.code])) lastDir = KEYS[e.code]; held.add(KEYS[e.code]); usedControls = true; }
       else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add('run');
       else if ((e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); interact(); }
+      else if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); interact2(); }
       else if ((e.code === 'Tab' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); switchChar(); }
       else if (e.code === 'Tab') e.preventDefault();
       else if (e.code === 'KeyJ' && !e.repeat) toggleJournal();
@@ -665,6 +666,13 @@
       if (here) return `<kbd>E</kbd> Swing the net at a butterfly (${butterflyCount}/${BUTTERFLY_GOAL})`;
       return meadowFound ? 'Back to the flower meadow to catch butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad' : 'Find a meadow full of flowers and butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad';
     }
+    // at camp, cooking and stacking firewood can both be possible at once: E stacks, F cooks
+    function canCook() { return phase === 'done' && nearPit() && fishCaught > 0; }
+    function canStack() { return nearPile() && wood > 0 && pile < PILE_MAX; }
+    function interact2() {
+      if (swapFx || isBaby() || task || fishing) return;
+      if (canCook()) cookFish();
+    }
     function interact() {
       if (swapFx) return;
       if (isBaby()) { babyInteract(); return; }
@@ -683,7 +691,7 @@
         });
         return;
       }
-      if (phase === 'done' && nearPit() && fishCaught > 0) { cookFish(); return; }
+      if (canCook() && !canStack()) { cookFish(); return; }
       if (nearPile() && wood > 0) { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); return; }
       const target = chopTarget();
       if (target) { chop(target); return; }
@@ -715,7 +723,8 @@
       if (isBaby()) html = babyPrompt();
       else if (task) html = '';
       else if (phase === 'fire' && nearPit()) html = pile >= FIRE_WOOD ? '<kbd>E</kbd> Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`;
-      else if (phase === 'done' && nearPit() && fishCaught > 0) html = '<kbd>E</kbd> Cook a fish over the fire';
+      else if (canCook() && canStack()) html = `<kbd>E</kbd> Stack firewood (carrying ${wood}) &nbsp;·&nbsp; <kbd>F</kbd> Cook a fish`;
+      else if (canCook()) html = '<kbd>E</kbd> Cook a fish over the fire';
       else if (nearPile() && wood > 0) html = pile >= PILE_MAX ? 'The firewood pile is full' : `<kbd>E</kbd> Stack firewood (carrying ${wood})`;
       else if (chopTarget()) html = '<kbd>E</kbd> Chop for firewood';
       else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; farther = deeper water';
