@@ -11,7 +11,7 @@ No build step. Either open `game/index.html` in a browser, or serve the folder:
 cd game && python3 -m http.server 8000   # then visit http://localhost:8000
 ```
 
-Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact. When two things are possible at once at camp (stacking firewood and cooking a fish), **E** stacks and **F** cooks.
+Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact. When more than one thing is possible where you stand (say, stacking firewood and cooking a fish at camp), the prompt shows the selected one and **Q** switches to the next.
 
 ## Playing the baby
 

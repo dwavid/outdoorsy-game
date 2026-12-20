@@ -41,7 +41,7 @@
       if (KEYS[e.code]) { e.preventDefault(); if (!held.has(KEYS[e.code])) lastDir = KEYS[e.code]; held.add(KEYS[e.code]); usedControls = true; }
       else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add('run');
       else if ((e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); interact(); }
-      else if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); interact2(); }
+      else if (e.code === 'KeyQ' && !e.repeat) { e.preventDefault(); cycleAction(); }
       else if ((e.code === 'Tab' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); switchChar(); }
       else if (e.code === 'Tab') e.preventDefault();
       else if (e.code === 'KeyJ' && !e.repeat) toggleJournal();
@@ -666,38 +666,46 @@
       if (here) return `<kbd>E</kbd> Swing the net at a butterfly (${butterflyCount}/${BUTTERFLY_GOAL})`;
       return meadowFound ? 'Back to the flower meadow to catch butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad' : 'Find a meadow full of flowers and butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad';
     }
-    // at camp, cooking and stacking firewood can both be possible at once: E stacks, F cooks
-    function canCook() { return phase === 'done' && nearPit() && fishCaught > 0; }
-    function canStack() { return nearPile() && wood > 0 && pile < PILE_MAX; }
-    function interact2() {
+    // Contextual actions: E does the selected one, Q cycles through whatever is available right here
+    let selAction = null;
+    function buildFire() {
+      if (pile < FIRE_WOOD) { toast(`You need ${FIRE_WOOD} firewood in the pile for the fire. It has ${pile}.`, 3200); return; }
+      pile -= FIRE_WOOD; phase = 'light'; renderSteps();
+      const damp = env.rain > 0.4;
+      if (damp) toast('The wood is damp from the rain, so the fire takes a while to catch…', 3200);
+      startTask('Building the fire…', 2.2 * (1 + env.rain * 0.9), () => {
+        audio.sfx('fire'); pit.type = 'campfire'; pit.anim = true; world.camp = { x: pit.x, y: pit.y };
+        phase = 'done'; renderSteps(); updatePrompt();
+        $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done. Catch a fish at the pond and cook it here.</span></div>';
+        $('check').classList.add('show'); setTimeout(hideCheck, 6000);
+      });
+    }
+    function getActions() {
+      const A = [];
+      if (phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
+      if (phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
+      if (nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
+      if (chopTarget()) A.push({ id: 'chop', html: 'Chop for firewood', run: () => { const t = chopTarget(); if (t) chop(t); } });
+      if (phase !== 'confirm' && waterSpot()) A.push({ id: 'fish', html: worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground', run: startCharge, raw: true });
+      const ds = digState();
+      if (ds === 'ok') A.push({ id: 'dig', html: 'Dig for worms' + (waterNear(Math.floor(digSpot().x / T), Math.floor(digSpot().y / T), 8) ? '' : ' (softer ground near water is better)'), run: dig });
+      else if (ds === 'dug') A.push({ id: 'dug', html: 'Already dug here. Try fresh ground', run: () => toast('You already dug here. Try some fresh ground.', 2200) });
+      return A;
+    }
+    function selectedAction(A) { return A.find(x => x.id === selAction) || A[0]; }
+    function cycleAction() {
       if (swapFx || isBaby() || task || fishing) return;
-      if (canCook()) cookFish();
+      const A = getActions(); if (A.length < 2) return;
+      selAction = A[(A.indexOf(selectedAction(A)) + 1) % A.length].id;
+      updatePrompt();
     }
     function interact() {
       if (swapFx) return;
       if (isBaby()) { babyInteract(); return; }
       if (task) return;
       if (fishing) { fishAction(); return; }
-      if (phase === 'fire' && nearPit()) {
-        if (pile < FIRE_WOOD) { toast(`You need ${FIRE_WOOD} firewood in the pile for the fire. It has ${pile}.`, 3200); return; }
-        pile -= FIRE_WOOD; phase = 'light'; renderSteps();
-        const damp = env.rain > 0.4;
-        if (damp) toast('The wood is damp from the rain, so the fire takes a while to catch…', 3200);
-        startTask('Building the fire…', 2.2 * (1 + env.rain * 0.9), () => {
-          audio.sfx('fire'); pit.type = 'campfire'; pit.anim = true; world.camp = { x: pit.x, y: pit.y };
-          phase = 'done'; renderSteps(); updatePrompt();
-          $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done. Catch a fish at the pond and cook it here.</span></div>';
-          $('check').classList.add('show'); setTimeout(hideCheck, 6000);
-        });
-        return;
-      }
-      if (canCook() && !canStack()) { cookFish(); return; }
-      if (nearPile() && wood > 0) { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); return; }
-      const target = chopTarget();
-      if (target) { chop(target); return; }
-      const spot = phase === 'confirm' ? null : waterSpot();
-      if (spot) { startCharge(); return; }
-      const ds = digState(); if (ds === 'ok') { dig(); return; } if (ds === 'dug') { toast('You already dug here. Try some fresh ground.', 2200); return; }
+      const A = getActions();
+      if (A.length) { selectedAction(A).run(); return; }
       if (phase !== 'confirm' && world.livingNear(player.x, player.y - 4, 26)) toast('That tree is alive. Look for dead, leaning or fallen wood to chop.', 3200);
       if (phase === 'search' || phase === 'confirm') {
         if (phase === 'confirm' && check && check.ok) {
@@ -722,16 +730,9 @@
       const p = $('prompt'); let html = '';
       if (isBaby()) html = babyPrompt();
       else if (task) html = '';
-      else if (phase === 'fire' && nearPit()) html = pile >= FIRE_WOOD ? '<kbd>E</kbd> Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`;
-      else if (canCook() && canStack()) html = `<kbd>E</kbd> Stack firewood (carrying ${wood}) &nbsp;·&nbsp; <kbd>F</kbd> Cook a fish`;
-      else if (canCook()) html = '<kbd>E</kbd> Cook a fish over the fire';
-      else if (nearPile() && wood > 0) html = pile >= PILE_MAX ? 'The firewood pile is full' : `<kbd>E</kbd> Stack firewood (carrying ${wood})`;
-      else if (chopTarget()) html = '<kbd>E</kbd> Chop for firewood';
+      else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> Switch (${A.indexOf(sel) + 1}/${A.length})` : ''); }
       else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; farther = deeper water';
       else if (fishing) html = fishing.state === 'bite' ? '<kbd>E</kbd> Hook it!' : fishing.state === 'fight' ? (fishing.fight.mode === 'calm' ? 'Hold <kbd>E</kbd> to reel in' : '<span class="warn">It is pulling hard! Let go of E!</span>') : fishing.state === 'wait' ? `Waiting for a bite… (${DEPTH[fishing.depth]} water) &nbsp;·&nbsp; <kbd>E</kbd> Reel in` : '';
-      else if (phase !== 'confirm' && waterSpot()) html = worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground (E)';
-      else if (digState() === 'ok') html = '<kbd>E</kbd> Dig for worms' + (waterNear(Math.floor(digSpot().x / T), Math.floor(digSpot().y / T), 8) ? '' : ' (softer ground near water is better)');
-      else if (digState() === 'dug') html = 'Already dug here. Try fresh ground.';
       else if (phase === 'search') html = '<kbd>E</kbd> Check this spot for camping';
       else if (phase === 'confirm') html = '<kbd>E</kbd> Make camp here &nbsp;·&nbsp; <kbd>Esc</kbd> Cancel';
       else if (phase === 'fire') html = 'It is evening: walk over to the fire pit';
