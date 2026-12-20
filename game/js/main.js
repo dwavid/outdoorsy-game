@@ -274,11 +274,11 @@
         const wf = (f.lb - sp.lb[0]) / (sp.lb[1] - sp.lb[0]);
         f.str = Math.min(1, 0.65 * sp.d + 0.35 * wf);                           // bigger and rarer fish are stronger
         f.state = 'fight'; f.t = 0; audio.sfx('splash'); splash(f.bx, f.by);
-        f.fight = { prog: 0.12, tension: 0, mode: 'calm', mt: 1 + Math.random() * 1.2, tick: 0, spl: 0 };
+        f.fight = { prog: 0.12, tension: 0, mode: 'calm', mt: 1 + Math.random() * 1.2, tick: 0, spl: 0, k: 1 };
         updatePrompt();
       } else if (f.state === 'wait') stopFishing('You reel in the line. Nothing yet.');
     }
-    function landFish(f) { f.state = 'reel'; f.t = 0; splash(f.bx, f.by); updatePrompt(); }
+    function landFish(f) { f.state = 'reel'; f.t = 0; f.rk = f.fight.k; splash(f.fx || f.bx, f.fy || f.by); updatePrompt(); }
     function splash(x, y) { for (let i = 0; i < 8; i++) chipsFx.push({ x, y, vx: (Math.random() - 0.5) * 70, vy: -50 - Math.random() * 50, life: 0.4 + Math.random() * 0.25, c: i % 2 ? '#dff1f5' : '#a9d4e0' }); }
     function updateFishing(dt) {
       const f = fishing; if (!f) return;
@@ -300,7 +300,10 @@
           else { g.mode = 'calm'; g.mt = (1.5 + Math.random() * 1.7) * (1.35 - 0.75 * st); }
         }
         const pulling = g.mode === 'pull';
-        if (pulling) { g.spl -= dt; if (g.spl <= 0) { splash(f.bx, f.by); g.spl = 0.25; } }
+        if (pulling) { g.spl -= dt; if (g.spl <= 0) { splash(f.fx || f.bx, f.fy || f.by); g.spl = 0.25; } }
+        // how far out the fish is, as a fraction of the cast: reeling brings it in, a hard pull makes it run back out
+        const tk = Math.max(0.06, 1 - (g.prog - 0.12) / 0.88 * 0.94) + (pulling ? 0.1 : 0);
+        g.k += (tk - g.k) * Math.min(1, dt * (pulling ? 3 : 6));
         if (pulling && reeling) g.tension += dt / (2.7 - 0.6 * st); else g.tension = Math.max(0, g.tension - 1.6 * dt);
         if (!pulling && reeling) g.prog += 0.34 * (1.1 - 0.4 * st) * dt;
         else if (pulling && !reeling) g.prog = Math.max(0.03, g.prog - 0.05 * dt);
@@ -375,10 +378,12 @@
       // line and bobber
       let bx = f.bx - cam.x, by = f.by - cam.y;
       const bob = f.state === 'wait' ? (f.nib > 0 ? 1 : Math.floor(time * 1.6) % 2 ? 0 : 0) : biting ? 2 : 0;
+      if (f.state === 'fight') { bx = tx + (bx - tx) * f.fight.k; by = ty + (by - ty) * f.fight.k; f.fx = bx + cam.x; f.fy = by + cam.y; }
       if (f.state === 'cast') {
         if (f.t < 0.3) return;
         const u = Math.min(1, (f.t - 0.3) / 0.35); bx = tx + (bx - tx) * u; by = ty + (by - ty) * u - Math.sin(u * Math.PI) * 16;
       } else if (f.state === 'reel') {
+        bx = tx + (bx - tx) * f.rk; by = ty + (by - ty) * f.rk;                 // start from where the fish was when it was landed
         const u = Math.min(1, f.t / 0.85); bx = bx + (tx - bx) * u; by = by + (ty - by) * u - Math.sin(u * Math.PI) * 10;
       }
       pline(tx, ty, bx, by + bob, strain ? 'rgba(255,96,76,0.95)' : 'rgba(240,236,220,0.85)', f.state === 'wait' || f.state === 'cast' ? 7 : 2);
