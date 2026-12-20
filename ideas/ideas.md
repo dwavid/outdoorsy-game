@@ -4,12 +4,18 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 
 ## Fishing
 - [ ] Example: night fishing with a lantern (add yours below!)
+- [ ] Swim and dive in the ponds. Diving down lets you catch crawdads.
 
 ## Camping
+- [ ] Go into the tent to rest, sleep, or get out of the rain.
+- [ ] Pitch a hammock between two trees, as long as the space between them is clear and they're the right distance apart.
+- [ ] Firewood stack depletes while the fire is going: about 1 firewood every 30 seconds. When the stack is empty, the fire burns out after another 30 seconds.
 
 ## Exploring / World
 
 ## Critters & Characters
+- [ ] Playable baby toddler. Walks around in a diaper with a small net for catching butterflies.
+- [ ] Playable 9-year-old boy.
 
 ## Gear & Items
 
