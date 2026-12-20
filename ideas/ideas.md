@@ -4,6 +4,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 
 ## Fishing
 - [ ] Example: night fishing with a lantern (add yours below!)
+- [ ] The baby can fish with a stick, some fishing line and a worm. He can dig for worms, but he can only cast into the shallow water and can only catch bluegill.
 - [ ] Swim and dive in the ponds. Diving down lets you catch crawdads.
 
 ## Camping
