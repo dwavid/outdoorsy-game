@@ -230,7 +230,7 @@
     const waterTiles = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ground[y * W + x] === WATER) waterTiles.push({ x: x + 0.5, y: y + 0.5 });
     // The camp is laid out around the player's feet: tent to the left, fire pit to the right.
-    const CAMP = { tent: [-30, -4], fire: [30, 4], pile: [0, 18], hw: 52, up: 34, down: 26 };
+    const CAMP = { tent: [-30, -4], fire: [30, 4], pile: [16, -26], hw: 52, up: 34, down: 26 };
     function evalCamp(px, py) {
       const x0 = px - CAMP.hw, x1 = px + CAMP.hw, y0 = py - CAMP.up, y1 = py + CAMP.down;
       let clear = true, offTrail = true;
