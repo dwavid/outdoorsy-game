@@ -22,7 +22,7 @@ press **E** again to pitch the tent. The fire needs 3 firewood, and only dead st
 fallen logs can be chopped (stand next to one and press **E**). Once you have the wood, walk to the fire pit and
 press **E** to build the fire.
 
-**Fishing:** stand at the water's edge facing the pond and press **E** to cast. Watch the bobber; when it
+**Fishing:** stand at the water's edge facing the pond and hold **E** to wind up a cast and release to throw it (the longer you hold, the farther it lands). Watch the bobber; when it
 dips and a **!** pops up, press **E** to hook the fish. Walking away or **Esc** reels the line in.
 
 **Cooking:** once the campfire is lit, stand next to it with a fish and press **E** to cook it on a stick and eat it.

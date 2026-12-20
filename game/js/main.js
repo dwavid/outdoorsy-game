@@ -40,10 +40,11 @@
       else if (e.code === 'Escape') { if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
     });
     window.addEventListener('keyup', e => {
+      if ((e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') && fishing && fishing.state === 'charge') releaseCast();
       if (KEYS[e.code]) held.delete(KEYS[e.code]);
       else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.delete('run');
     });
-    window.addEventListener('blur', () => held.clear());
+    window.addEventListener('blur', () => { held.clear(); if (fishing && fishing.state === 'charge') stopFishing(); });
 
     // ---------------------------------------------------------- player
     const FW = 36, FH = 52, FOOT_Y = 44;                     // sprite frame size, and the row where his feet touch the ground
@@ -184,21 +185,32 @@
     let fishing = null, fishCaught = 0, meals = 0;
     const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
     const CATCH = [['Perch', 38], ['Bluegill', 26], ['Rainbow trout', 20], ['Largemouth bass', 11], ['Old boot', 5]];
-    // where a cast would land: the first water ahead of him, then a little further out
-    function waterSpot() {
-      if (task || fishing) return null;
+    // where a cast would land: the first water ahead of him (power 0 = min distance), out to CAST_REACH px further
+    // at full power; the line stops at the far shore if the pond is smaller than that
+    const CAST_REACH = 96, CHARGE_TIME = 1.1;
+    function waterSpot(power = 0) {
+      if ((task || fishing) && !(fishing && fishing.state === 'charge')) return null;
       const [dx, dy] = DIRV[player.dir], sx = player.x, sy = player.y - 4;
+      const isWater = d => world.at(Math.floor((sx + dx * d) / T), Math.floor((sy + dy * d) / T)) === 1;
       for (let d = 10; d <= 40; d += 3) {
-        if (world.at(Math.floor((sx + dx * d) / T), Math.floor((sy + dy * d) / T)) !== 1) continue;
+        if (!isWater(d)) continue;
+        const reach = d + 12 + power * CAST_REACH;
         let far = d;
-        for (let e = d + 3; e <= d + 22; e += 3) if (world.at(Math.floor((sx + dx * e) / T), Math.floor((sy + dy * e) / T)) === 1) far = e;
-        return { x: Math.round(sx + dx * far), y: Math.round(sy + dy * far) };
+        for (let e = d + 3; e <= reach; e += 3) { if (!isWater(e)) break; far = e; }
+        return { x: Math.round(sx + dx * far), y: Math.round(sy + dy * far), dist: far, first: d };
       }
       return null;
     }
-    function startFishing(spot) {
-      fishing = { state: 'cast', t: 0, bx: spot.x, by: spot.y, wait: 2.5 + Math.random() * 4.5, nib: 0, nextNib: 1 + Math.random() * 1.5 };
+    // holding the button winds up the cast (state 'charge'); letting go throws it as far as the power allows
+    function startCharge() {
+      fishing = { state: 'charge', t: 0, power: 0, bx: 0, by: 0, nib: 0, nextNib: 0 };
       hideCheck(); updatePrompt();
+    }
+    function releaseCast() {
+      const f = fishing, spot = waterSpot(f.power);
+      if (!spot) { stopFishing(); return; }
+      Object.assign(f, { state: 'cast', t: 0, bx: spot.x, by: spot.y, wait: 2.5 + Math.random() * 4.5, nib: 0, nextNib: 1 + Math.random() * 1.5 });
+      updatePrompt();
     }
     function stopFishing(msg) { fishing = null; if (msg) toast(msg); updatePrompt(); }
     function fishAction() {
@@ -213,6 +225,7 @@
     function updateFishing(dt) {
       const f = fishing; if (!f) return;
       f.t += dt;
+      if (f.state === 'charge') { f.power = Math.min(1, f.t / CHARGE_TIME); return; }
       if (f.state === 'cast' && f.t >= 0.65) { f.state = 'wait'; f.t = 0; splash(f.bx, f.by); updatePrompt(); }
       else if (f.state === 'wait') {
         if (f.nib > 0) f.nib -= dt;
@@ -238,9 +251,21 @@
       ctx.fillStyle = c;
       for (let i = 0; i <= n; i++) { const t = i / n; ctx.fillRect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t + (sag || 0) * 4 * t * (1 - t)), 1, 1); }
     }
+    function drawCharge(f, px, py) {                                          // power meter + a marker where the bobber would land
+      const spot = waterSpot(f.power);
+      if (spot) {
+        const mx = Math.round(spot.x - cam.x), my = Math.round(spot.y - cam.y);
+        ctx.strokeStyle = 'rgba(255,244,207,0.8)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(mx + 0.5, my + 3.5, 5, 2.5, 0, 0, 7); ctx.stroke();
+        dot(mx, my + 3, 1, 1, '#fff4cf');
+      }
+      const w = 30, x0 = px - w / 2, y0 = py + 6;
+      dot(x0 - 1, y0 - 1, w + 2, 6, '#2a1d12'); dot(x0, y0, w, 4, '#5a4632');
+      dot(x0, y0, Math.round(w * f.power), 4, f.power >= 1 ? '#e0a23a' : '#8fc46a');
+    }
     function drawFishing(px, py) {
       const f = fishing, d = player.dir;
-      const pose = f.state === 'reel' ? 2 : (f.state === 'cast' && f.t < 0.3) ? 0 : 1;
+      const pose = f.state === 'reel' ? 2 : (f.state === 'charge' || (f.state === 'cast' && f.t < 0.3)) ? 0 : 1;
       const mirror = d === 'left', key = mirror ? 'right' : d;
       const [hnd, tip] = ROD[key][pose];
       const X = x => px - 24 + (mirror ? 48 - x : x), Y = y => py - 52 + y;
@@ -252,6 +277,7 @@
       const row = ROW[d], col = pose;
       ctx.drawImage(fishImg, col * CW, row * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
       if (d !== 'up') rod();
+      if (f.state === 'charge') { drawCharge(f, px, py); return; }
       // line and bobber
       let bx = f.bx - cam.x, by = f.by - cam.y;
       const bob = f.state === 'wait' ? (f.nib > 0 ? 1 : Math.floor(time * 1.6) % 2 ? 0 : 0) : f.state === 'bite' ? 2 : 0;
@@ -387,7 +413,7 @@
       const target = chopTarget();
       if (target) { chop(target); return; }
       const spot = phase === 'confirm' ? null : waterSpot();
-      if (spot) { startFishing(spot); return; }
+      if (spot) { startCharge(); return; }
       if (phase !== 'confirm' && world.livingNear(player.x, player.y - 4, 26)) toast('That tree is alive. Look for dead, leaning or fallen wood to chop.', 3200);
       if (phase === 'search' || phase === 'confirm') {
         if (phase === 'confirm' && check && check.ok) {
@@ -412,8 +438,9 @@
       else if (phase === 'fire' && nearPit()) html = wood >= WOOD_NEEDED ? '<kbd>E</kbd> Build the fire' : `Need ${WOOD_NEEDED} firewood for the fire (you have ${wood})`;
       else if (phase === 'done' && nearPit() && fishCaught > 0) html = '<kbd>E</kbd> Cook a fish over the fire';
       else if (chopTarget()) html = '<kbd>E</kbd> Chop for firewood';
+      else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; hold longer to cast farther';
       else if (fishing) html = fishing.state === 'bite' ? '<kbd>E</kbd> Hook it!' : fishing.state === 'wait' ? 'Waiting for a bite… &nbsp;·&nbsp; <kbd>E</kbd> Reel in' : '';
-      else if (phase !== 'confirm' && waterSpot()) html = '<kbd>E</kbd> Cast a line';
+      else if (phase !== 'confirm' && waterSpot()) html = 'Hold <kbd>E</kbd> to cast a line';
       else if (phase === 'search') html = '<kbd>E</kbd> Check this spot for camping';
       else if (phase === 'confirm') html = '<kbd>E</kbd> Make camp here &nbsp;·&nbsp; <kbd>Esc</kbd> Cancel';
       else if (phase === 'fire') html = wood >= WOOD_NEEDED ? 'Walk over to the fire pit' : 'Chop dead, leaning or fallen wood for the fire';
