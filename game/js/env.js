@@ -13,7 +13,7 @@
     const dctx = dark.getContext('2d');
     const drops = Array.from({ length: 170 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 230 + Math.random() * 90 }));
     // Morning fog: big drifting patches in world space, thicker and more constant near water.
-    // Rendered at low resolution (one pixel per CELL screen px) and scaled up smoothly.
+    // Rendered as hard-edged, flat-colour blocks (CELL game px each, 3 opacity bands) to match the pixel art.
     const CELL = 6, LW = Math.ceil(W / CELL) + 1, LH = Math.ceil(H / CELL) + 1;
     const fogCv = document.createElement('canvas'); fogCv.width = LW; fogCv.height = LH;
     const fctx = fogCv.getContext('2d'), fimg = fctx.createImageData(LW, LH);
@@ -97,19 +97,21 @@
     e.drawWeather = function (cam) {
       if (e.fog > 0.02 && cam) {
         fogT += 1 / 60;
-        const dx = fogT * 7, dy = fogT * 2.5;                    // slow drift on the wind
+        const dx = Math.floor(fogT * 6), dy = Math.floor(fogT * 2);   // slow drift on the wind
         const d = fimg.data, SC = 1 / 380;                       // patches roughly 400+ px across
+        const ox = ((cam.x % CELL) + CELL) % CELL, oy = ((cam.y % CELL) + CELL) % CELL, bx = cam.x - ox, by = cam.y - oy;   // blocks stay locked to the world
+        const BANDS = [0.24, 0.42, 0.60];                        // flat opacity levels
         for (let j = 0; j < LH; j++) for (let i = 0; i < LW; i++) {
-          const wx = cam.x + i * CELL, wy = cam.y + j * CELL, w = wetAt(wx, wy);
-          const n = vnoise((wx - dx) * SC, (wy - dy) * SC) * 0.65 + vnoise((wx + dx * 0.6) * SC * 2.3 + 40, (wy - dy) * SC * 2.3) * 0.35;
-          const t = 0.66 - 0.42 * w;                              // wetter ground = lower threshold = more fog
-          const k = Math.max(0, Math.min(1, (n - t) / 0.2));
-          const a = (0.07 * w + 0.62 * k * k * (3 - 2 * k)) * e.fog;
-          const o = (j * LW + i) * 4; d[o] = 226; d[o + 1] = 233; d[o + 2] = 236; d[o + 3] = Math.min(255, a * 255);
+          const wx = bx + i * CELL, wy = by + j * CELL, w = wetAt(wx, wy);
+          const n = vnoise((wx - dx) * SC, (wy - dy) * SC) * 0.7 + vnoise((wx + dx * 0.6) * SC * 2.6 + 40, (wy - dy) * SC * 2.6) * 0.3;
+          const t = 0.60 - 0.22 * w;                              // wetter ground = lower threshold = more fog
+          const k = (n - t) / 0.24, o = (j * LW + i) * 4;
+          const lvl = k < 0 ? 0 : k < 0.35 ? 1 : k < 0.7 ? 2 : 3;
+          d[o] = 226; d[o + 1] = 233; d[o + 2] = 236; d[o + 3] = lvl ? BANDS[lvl - 1] * e.fog * 255 : 0;
         }
         fctx.putImageData(fimg, 0, 0);
-        const sm0 = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(fogCv, 0, 0, LW, LH, 0, 0, LW * CELL, LH * CELL);
+        const sm0 = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(fogCv, 0, 0, LW, LH, -ox, -oy, LW * CELL, LH * CELL);
         ctx.imageSmoothingEnabled = sm0;
       }
       if (e.rain > 0.03) {
