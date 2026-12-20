@@ -12,7 +12,33 @@
     const dark = document.createElement('canvas'); dark.width = W; dark.height = H;
     const dctx = dark.getContext('2d');
     const drops = Array.from({ length: 170 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 230 + Math.random() * 90 }));
-    const blobs = Array.from({ length: 7 }, (_, i) => ({ x: Math.random() * (W + 200) - 100, y: 20 + (i / 7) * (H - 20) + rnd(-20, 20), r: rnd(90, 150), v: rnd(4, 11) }));
+    // Morning fog: big drifting patches in world space, thicker and more constant near water.
+    // Rendered at low resolution (one pixel per CELL screen px) and scaled up smoothly.
+    const CELL = 6, LW = Math.ceil(W / CELL) + 1, LH = Math.ceil(H / CELL) + 1;
+    const fogCv = document.createElement('canvas'); fogCv.width = LW; fogCv.height = LH;
+    const fctx = fogCv.getContext('2d'), fimg = fctx.createImageData(LW, LH);
+    let wet = null, WW = 0, WH = 0, TS = 32, fogT = 0;
+    e.setWorld = function (world) {            // wet[] = 0..1 closeness to water, per tile
+      WW = world.W; WH = world.H; TS = world.T; wet = new Float32Array(WW * WH);
+      const water = []; for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) if (world.ground[y * WW + x] === 1) water.push(x, y);
+      const R = 9;
+      for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
+        let d = R;
+        for (let i = 0; i < water.length; i += 2) { const dx = water[i] - x, dy = water[i + 1] - y; if (Math.abs(dx) < R && Math.abs(dy) < R) d = Math.min(d, Math.hypot(dx, dy)); }
+        wet[y * WW + x] = 1 - d / R;
+      }
+    };
+    const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+    const vnoise = (x, y) => {
+      const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      return (hash(xi, yi) * (1 - u) + hash(xi + 1, yi) * u) * (1 - v) + (hash(xi, yi + 1) * (1 - u) + hash(xi + 1, yi + 1) * u) * v;
+    };
+    const wetAt = (wx, wy) => {
+      if (!wet) return 0;
+      const gx = Math.max(0, Math.min(WW - 1.001, wx / TS - 0.5)), gy = Math.max(0, Math.min(WH - 1.001, wy / TS - 0.5));
+      const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, i = y0 * WW + x0;
+      return (wet[i] * (1 - fx) + wet[i + 1] * fx) * (1 - fy) + (wet[i + WW] * (1 - fx) + wet[i + WW + 1] * fx) * fy;
+    };
 
     function pickWeather() {
       const morning = e.hour > 4.5 && e.hour < 10.5;
@@ -38,7 +64,6 @@
       e.cloud += (t[0] - e.cloud) * k; e.rain += (t[1] - e.rain) * k; e.fog += (t[2] - e.fog) * k;
       wind += dt; e.night = 1 - e.dl;
       for (const d of drops) { d.y += d.v * dt; d.x -= 36 * dt; if (d.y > H) { d.y -= H + 10; d.x = Math.random() * (W + 40); } if (d.x < -4) d.x += W + 8; }
-      for (const b of blobs) { b.x += b.v * dt; if (b.x - b.r > W) b.x = -b.r; }
     };
     e.setHour = h => { e.hour = h; e.update(0); };
     e.clockText = () => {
@@ -69,14 +94,23 @@
       }
       ctx.drawImage(dark, 0, 0);
     };
-    e.drawWeather = function () {
-      if (e.fog > 0.02) {
-        ctx.fillStyle = `rgba(214,224,226,${0.26 * e.fog})`; ctx.fillRect(0, 0, W, H);
-        for (const b of blobs) {
-          const g = ctx.createRadialGradient(b.x, b.y, 4, b.x, b.y, b.r);
-          g.addColorStop(0, `rgba(230,236,238,${0.3 * e.fog})`); g.addColorStop(1, 'rgba(230,236,238,0)');
-          ctx.fillStyle = g; ctx.fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+    e.drawWeather = function (cam) {
+      if (e.fog > 0.02 && cam) {
+        fogT += 1 / 60;
+        const dx = fogT * 7, dy = fogT * 2.5;                    // slow drift on the wind
+        const d = fimg.data, SC = 1 / 380;                       // patches roughly 400+ px across
+        for (let j = 0; j < LH; j++) for (let i = 0; i < LW; i++) {
+          const wx = cam.x + i * CELL, wy = cam.y + j * CELL, w = wetAt(wx, wy);
+          const n = vnoise((wx - dx) * SC, (wy - dy) * SC) * 0.65 + vnoise((wx + dx * 0.6) * SC * 2.3 + 40, (wy - dy) * SC * 2.3) * 0.35;
+          const t = 0.66 - 0.42 * w;                              // wetter ground = lower threshold = more fog
+          const k = Math.max(0, Math.min(1, (n - t) / 0.2));
+          const a = (0.07 * w + 0.62 * k * k * (3 - 2 * k)) * e.fog;
+          const o = (j * LW + i) * 4; d[o] = 226; d[o + 1] = 233; d[o + 2] = 236; d[o + 3] = Math.min(255, a * 255);
         }
+        fctx.putImageData(fimg, 0, 0);
+        const sm0 = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(fogCv, 0, 0, LW, LH, 0, 0, LW * CELL, LH * CELL);
+        ctx.imageSmoothingEnabled = sm0;
       }
       if (e.rain > 0.03) {
         const n = Math.floor(drops.length * e.rain);
