@@ -15,12 +15,16 @@ Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact. When
 
 ## Playing the baby
 
-Press **Tab** (or **C**) to switch between the grownup and the baby toddler (not while you're in the middle of chopping, fishing, etc.). Whoever you aren't playing stays put where you left them.
+Press **Tab** (or **C**) to cycle through the grownup, the baby toddler and the 9-year-old kid (not while you're in the middle of chopping, fishing, etc.). Whoever you aren't playing stays put where you left them.
 The toddler is slower (hold Shift to toddle faster), wears a diaper and carries a small butterfly net. His goals:
 
 1. **Find the flower meadow.** It's a big open field full of flowers, a little west of the trailhead (follow the trail west from the first bend).
 2. **Catch 5 butterflies.** Press **E** to swing the net. Butterflies flutter and rest on the flowers, and dart away if you run up on them, so sneak up. They sleep at night and hide from the rain.
-3. **Go back to Dad** with **Tab**.
+3. Press **Tab** to switch back to another character.
+
+## Playing the kid
+
+The third character is a 9-year-old with brown hair, a bright green t-shirt, dark grey pants and a purple sun hat. For now he just wanders and explores (no goals or actions yet).
 
 ## How it starts
 
@@ -56,9 +60,9 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
   - `js/butterflies.js` – the meadow butterflies (flutter, rest, startle, get caught)
   - `js/audio.js` – Web Audio synthesised ambience and effects; `js/env.js` – day/night clock, weather and lighting; `js/wildlife.js` – critters
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
-  - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `world.js/json`
+  - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `kid.png`, `world.js/json`
 - `art/` – the generators for that art (Python + Pillow)
-  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`)
+  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`)
   - `art/tiles/gen_tiles.py` – ground tiles (grass, dirt, animated water, auto-tiled edges) and objects (trees, bushes, rocks, campfire…)
 
 ## Regenerating the art
@@ -67,6 +71,7 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
 pip install pillow
 python3 art/character/gen2.py art/character && cp art/character/walk_sheet_1x.png game/assets/player.png
 python3 art/character/gen_baby.py art/character/baby_sheet_1x.png && cp art/character/baby_sheet_1x.png game/assets/baby.png
+python3 art/character/gen_kid.py art/character/kid_sheet_1x.png && cp art/character/kid_sheet_1x.png game/assets/kid.png
 python3 art/tiles/gen_tiles.py
 ```
 

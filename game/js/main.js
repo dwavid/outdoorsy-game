@@ -13,11 +13,11 @@
     const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not load ' + src)); i.src = src;
   });
 
-  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png'), load('assets/player_chop.png'), load('assets/player_fish.png'), load('assets/baby.png')])
-    .then(([tiles, objs, playerImg, chopImg, fishImg, babyImg]) => start(tiles, objs, playerImg, chopImg, fishImg, babyImg))
+  Promise.all([load('assets/tiles.png'), load('assets/objects.png'), load('assets/player.png'), load('assets/player_chop.png'), load('assets/player_fish.png'), load('assets/baby.png'), load('assets/kid.png')])
+    .then(([tiles, objs, playerImg, chopImg, fishImg, babyImg, kidImg]) => start(tiles, objs, playerImg, chopImg, fishImg, babyImg, kidImg))
     .catch(e => { document.getElementById('msg').textContent = String(e); });
 
-  function start(tilesImg, objsImg, playerImg, chopImg, fishImg, babyImg) {
+  function start(tilesImg, objsImg, playerImg, chopImg, fishImg, babyImg, kidImg) {
     const world = window.buildWorld(1337);
     const { W, H } = world;
 
@@ -60,14 +60,16 @@
     const FW = 36, FH = 52, FOOT_Y = 44;                     // sprite frame size, and the row where his feet touch the ground
     const ROW = { down: 0, left: 1, right: 2, up: 3 };
     const player = { x: world.spawn.x, y: world.spawn.y, dir: 'down', frame: 0, t: 0, moving: false };
-    const HB_DAD = { w: 12, h: 8 }, HB_BABY = { w: 8, h: 6 };
+    const HB_DAD = { w: 12, h: 8 }, HB_BABY = { w: 8, h: 6 }, HB_KID = { w: 10, h: 7 };
     let HB = HB_DAD;                                         // feet hitbox, centred on (x, y - 3)
-    // two playable characters: the grownup (dad) and the baby toddler. `player` is whoever you are controlling right now;
+    // three playable characters: the grownup (dad), the baby toddler and the 9-year-old kid. `player` is whoever you are controlling right now;
     // the other one stands where you left them.
     const BW = 24, BH = 36, BFOOT = 33;                      // toddler sprite frame, and the row where his feet touch the ground
-    const chars = { dad: null, baby: { x: world.spawn.x + 28, y: world.spawn.y + 6, dir: 'down' } };
+    const KW = 24, KH = 44, KFOOT = 41;                      // kid sprite frame, and the row where his feet touch the ground
+    const ORDER = ['dad', 'baby', 'kid'];                    // Tab cycles through these
+    const chars = { dad: null, baby: { x: world.spawn.x + 28, y: world.spawn.y + 6, dir: 'down' }, kid: { x: world.spawn.x - 26, y: world.spawn.y + 8, dir: 'down' } };
     let active = 'dad', swapFx = null, swing = null;
-    const isBaby = () => active === 'baby';
+    const isBaby = () => active === 'baby', isKid = () => active === 'kid', isDad = () => active === 'dad';
     const BUTTERFLY_GOAL = 5, SWING_T = 0.55;
     let butterflyCount = 0, meadowFound = false, babyGoalMet = false, babyReturned = false, babyTime = 0, babyHinted = false, babyIntro = false;
 
@@ -89,12 +91,12 @@
       if (player.moving) {
         const run = held.has('run');
         // whole-pixel steps on a fixed 60Hz tick: the same distance every tick, so scrolling never stutters
-        const px = isBaby() ? (run ? 2 : 1) : (run ? 3 : 2);
+        const px = isBaby() ? (run ? 2 : 1) : (run ? 3 : 2);   // kid walks like dad
         // face the most recently pressed direction that is still held
         player.dir = held.has(lastDir) ? lastDir : (vy < 0 ? 'up' : vy > 0 ? 'down' : vx < 0 ? 'left' : 'right');
         for (let i = 0; i < px; i++) tryMove(Math.sign(vx), Math.sign(vy));
         player.t += dt;
-        const stepTime = isBaby() ? (run ? 0.1 : 0.17) : run ? 0.075 : 0.11;
+        const stepTime = isBaby() ? (run ? 0.1 : 0.17) : isKid() ? (run ? 0.08 : 0.12) : run ? 0.075 : 0.11;
         player.frame = Math.floor(player.t / stepTime) % 4;
       } else { player.t = 0; player.frame = 0; }
     }
@@ -168,13 +170,13 @@
       const list = [];
       for (const o of world.objects) if (o.x > l && o.x < r && o.y > t && o.y < b) list.push(o);
       list.push({ type: '_player', y: player.y });
-      const other = chars[isBaby() ? 'dad' : 'baby']; if (other) list.push({ type: '_other', y: other.y });
+      for (const k of ORDER) if (k !== active && chars[k]) list.push({ type: '_other', who: k, y: chars[k].y });
       for (const d of wildlife.drawables(l, r, t, b)) list.push(d);
       if (pilePos) list.push({ type: '_pile', y: pilePos.y });
       list.sort((a, c) => a.y - c.y);
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
-        else if (o.type === '_other') drawIdleOther();
+        else if (o.type === '_other') drawIdleOther(o.who);
         else if (o.type === '_critter') wildlife.draw(o.c);
         else if (o.type === '_pile') drawPile();
         else if (o.type === 'campfire') spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
@@ -205,6 +207,7 @@
     function drawPlayer() {
       const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
       if (isBaby()) { drawBaby(px, py, player.dir, player.frame, swing); return; }
+      if (isKid()) { ctx.drawImage(kidImg, player.frame * KW, ROW[player.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH); return; }
       if (fishing) { drawFishing(px, py); return; }
       if (task && task.chop) {
         ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
@@ -214,9 +217,10 @@
     }
 
     // the one you are not controlling just stands where you left them
-    function drawIdleOther() {
-      const c = chars[isBaby() ? 'dad' : 'baby'], px = Math.round(c.x) - cam.x, py = Math.round(c.y) - cam.y;
-      if (isBaby()) ctx.drawImage(playerImg, 0, ROW[c.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
+    function drawIdleOther(who) {
+      const c = chars[who], px = Math.round(c.x) - cam.x, py = Math.round(c.y) - cam.y;
+      if (who === 'dad') ctx.drawImage(playerImg, 0, ROW[c.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
+      else if (who === 'kid') ctx.drawImage(kidImg, 0, ROW[c.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH);
       else drawBaby(px, py, c.dir, 0, null, c);
     }
 
@@ -523,18 +527,20 @@
     const dug = [];
     const isEvening = () => env.hour >= 17 || env.hour < 4.5;
     const campUp = () => phase !== 'search' && phase !== 'confirm' && phase !== 'pitch';
+    const NAMES = { dad: 'Dad', baby: 'the baby', kid: 'the kid' };
     function renderBabySteps() {
       const done = [meadowFound, babyGoalMet, babyReturned];
-      const labels = ['Find the flower meadow', `Catch ${BUTTERFLY_GOAL} butterflies with your net (${Math.min(butterflyCount, BUTTERFLY_GOAL)}/${BUTTERFLY_GOAL})`, 'Go back to Dad (press Tab)'];
+      const labels = ['Find the flower meadow', `Catch ${BUTTERFLY_GOAL} butterflies with your net (${Math.min(butterflyCount, BUTTERFLY_GOAL)}/${BUTTERFLY_GOAL})`, 'Done! Press Tab to switch characters'];
       const now = done.indexOf(false);
       $('steps').innerHTML = labels.map((s, i) =>
         `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="box">${done[i] ? '✓' : i === now ? '›' : '·'}</span><span>${s}</span></li>`).join('');
       $('inv').innerHTML = `<span>Butterflies caught <b>${butterflyCount}</b></span>`;
     }
     function renderSteps() {
-      $('objective').querySelector('h2').textContent = isBaby() ? "Baby's day" : 'Today';
-      $('swhint').innerHTML = isBaby() ? '<kbd>Tab</kbd> switch back to Dad' : '<kbd>Tab</kbd> play as the baby';
+      $('objective').querySelector('h2').textContent = isBaby() ? "Baby's day" : isKid() ? "Kid's day" : 'Today';
+      $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]}`;
       if (isBaby()) { renderBabySteps(); return; }
+      if (isKid()) { $('steps').innerHTML = '<li class="now"><span class="box">›</span><span>Wander around and explore</span></li>'; $('inv').innerHTML = ''; return; }
       const fireDone = phase === 'done', waiting = phase === 'camp' && woodMet && wormMet && !isEvening();
       const done = [campUp(), woodMet, wormMet, fireDone];
       const labels = ['Set up camp (find a spot, pitch a tent)', `Stack firewood at camp (${Math.min(pile, PILE_GOAL)}/${PILE_GOAL})`,
@@ -616,14 +622,16 @@
     }
     function doSwap() {
       chars[active] = { x: player.x, y: player.y, dir: player.dir };
-      active = isBaby() ? 'dad' : 'baby';
+      const from = active;
+      active = ORDER[(ORDER.indexOf(active) + 1) % ORDER.length];
       Object.assign(player, chars[active], { frame: 0, t: 0, moving: false });
-      HB = isBaby() ? HB_BABY : HB_DAD;
+      HB = isBaby() ? HB_BABY : isKid() ? HB_KID : HB_DAD;
       held.clear(); cancelCheck();
       if (isBaby()) {
         babyIntro = true;
         toast(meadowFound ? 'The baby is up and about. Back to the butterflies!' : 'You are the baby now. Find a meadow full of flowers and butterflies, and catch 5!', 4200);
-      } else if (babyGoalMet && !babyReturned) { babyReturned = true; toast('Back with Dad. Great butterfly catching, little guy!', 3800); }
+      } else if (from === 'baby' && babyGoalMet && !babyReturned) { babyReturned = true; toast('Great butterfly catching, little guy!', 3800); }
+      else if (isKid()) toast('You are the kid now. Hat on, let\'s go explore!', 3200);
       else toast('Back to Dad.', 1600);
       renderSteps(); updatePrompt();
     }
@@ -661,10 +669,10 @@
     function babyPrompt() {
       if (swapFx || swing) return '';
       const here = butterflies.inMeadow(player.x, player.y, 1.05);
-      if (babyGoalMet) return '<kbd>E</kbd> Swing the net &nbsp;·&nbsp; <kbd>Tab</kbd> Back to Dad';
+      if (babyGoalMet) return '<kbd>E</kbd> Swing the net &nbsp;·&nbsp; <kbd>Tab</kbd> Switch character';
       if (here && !butterflies.awake) return env.rain >= 0.5 ? 'The butterflies are hiding from the rain' : 'The butterflies are asleep. Come back in the daytime';
       if (here) return `<kbd>E</kbd> Swing the net at a butterfly (${butterflyCount}/${BUTTERFLY_GOAL})`;
-      return meadowFound ? 'Back to the flower meadow to catch butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad' : 'Find a meadow full of flowers and butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Dad';
+      return meadowFound ? 'Back to the flower meadow to catch butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Switch' : 'Find a meadow full of flowers and butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Switch';
     }
     // Contextual actions: E does the selected one, Q cycles through whatever is available right here
     let selAction = null;
@@ -694,7 +702,7 @@
     }
     function selectedAction(A) { return A.find(x => x.id === selAction) || A[0]; }
     function cycleAction() {
-      if (swapFx || isBaby() || task || fishing) return;
+      if (swapFx || !isDad() || task || fishing) return;
       const A = getActions(); if (A.length < 2) return;
       selAction = A[(A.indexOf(selectedAction(A)) + 1) % A.length].id;
       updatePrompt();
@@ -702,6 +710,7 @@
     function interact() {
       if (swapFx) return;
       if (isBaby()) { babyInteract(); return; }
+      if (isKid()) return;                                  // no kid actions yet
       if (task) return;
       if (fishing) { fishAction(); return; }
       const A = getActions();
@@ -729,6 +738,7 @@
     function updatePrompt() {
       const p = $('prompt'); let html = '';
       if (isBaby()) html = babyPrompt();
+      else if (isKid()) html = '<kbd>Tab</kbd> Switch character';
       else if (task) html = '';
       else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> Switch (${A.indexOf(sel) + 1}/${A.length})` : ''); }
       else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; farther = deeper water';
