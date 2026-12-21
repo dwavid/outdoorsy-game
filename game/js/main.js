@@ -215,9 +215,9 @@
     }
     function drawPlayer() {
       const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
+      if (task && task.puke) { drawPuking(px, py); return; }
       if (isBaby()) { drawBaby(px, py, player.dir, player.frame, swing); return; }
       if (fishing) { drawFishing(px, py); return; }
-      if (task && task.puke) { drawPuking(px, py); return; }
       if (isKid()) { ctx.drawImage(kidImg, player.frame * KW, ROW[player.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH); return; }
       if (task && task.chop) {
         ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
@@ -555,7 +555,7 @@
     }
     function renderSteps() {
       $('objective').querySelector('h2').textContent = isBaby() ? "Baby's day" : isKid() ? "Kid's day" : 'Today';
-      $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]} &nbsp;·&nbsp; <kbd>H</kbd> hunt` + (isDad() ? ' &nbsp;·&nbsp; <kbd>F</kbd> forage' : '');
+      $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]} &nbsp;·&nbsp; <kbd>H</kbd> hunt` + (isKid() ? '' : ' &nbsp;·&nbsp; <kbd>F</kbd> forage');
       if (hunting.active) {
         $('objective').querySelector('h2').textContent = 'Hunting';
         $('swhint').innerHTML = '<kbd>1</kbd> bow &nbsp;<kbd>2</kbd> slingshot &nbsp;·&nbsp; <kbd>J</kbd> hunting log &nbsp;·&nbsp; <kbd>H</kbd> leave';
@@ -748,12 +748,14 @@
     // doubled over: the legs stay put, the torso shears forward and the head hangs out in front, mouth open
     // hip / neck = sprite rows; lean / drop = how far the head moves; mx, my = mouth in the left-facing frame
     const HUNCH = { dad: { img: playerImg, w: FW, h: FH, foot: FOOT_Y, hip: 36, neck: 25, lean: 9, drop: 7, mx: 9, my: 19 },
-                    kid: { img: kidImg, w: KW, h: KH, foot: KFOOT, hip: 32, neck: 22, lean: 7, drop: 5, mx: 6, my: 19 } };
+                    kid: { img: kidImg, w: KW, h: KH, foot: KFOOT, hip: 32, neck: 22, lean: 7, drop: 5, mx: 6, my: 19 },
+                    baby: { img: babyImg, w: BW, h: BH, foot: BFOOT, hip: 27, neck: 17, lean: 6, drop: 4, mx: 6, my: 14 } };
     function drawPuking(px, py) {
-      const g = HUNCH[isKid() ? 'kid' : 'dad'], t = task.t, side = player.dir === 'left' ? -1 : 1;
+      const g = HUNCH[active], t = task.t, side = player.dir === 'left' ? -1 : 1;
       const bend = Math.max(0, Math.min(1, t / 0.35, (PUKE_SECS - t) / 0.35)), heaving = t >= PUKE_FROM && t < PUKE_TO;
       const lean = Math.round(g.lean * bend), drop = Math.round(g.drop * bend) + (heaving && Math.floor(t * 7) % 2 ? 1 : 0);
       const x0 = px - g.w / 2, y0 = py - g.foot, sy = ROW[player.dir] * g.h;
+      if (isBaby()) drawNet(player.x, player.y, side < 0 ? 'right' : 'left', null);         // the net is held back, out of the way
       const slice = (from, rows, dx, dy) => ctx.drawImage(g.img, 0, sy + from, g.w, rows, x0 + dx, y0 + from + dy, g.w, rows);
       slice(g.hip, g.h - g.hip, 0, 0);                                                   // legs
       for (let r = g.hip - 1; r >= g.neck; r--) { const k = (g.hip - r) / (g.hip - g.neck); slice(r, 1, side * Math.round(lean * k), Math.round(drop * k)); }
@@ -771,26 +773,27 @@
     function studyPatch(p) {
       const s = p.s, first = foraging.study(p);
       audio.sfx(first ? 'twinkle' : 'tick');
-      toast(`${s.n}: ${s.edible ? 'edible' : 'TOXIC'}. ${s.clue}` + (first ? ' (Added to your journal, F)' : ''), 5200);
+      const v = foraging.verdict(s.id);
+      toast(`${s.n}. ${s.clue}` + (v ? ` You know it is ${v}.` : ' Is it safe? Only one way to find out.') + (first ? ' (Added to your journal, F)' : ''), 5200);
       updatePrompt();
     }
     function eatPatch(p) {
       const s = p.s;
       foraging.eat(p);
-      if (s.edible) { audio.sfx('eat'); toast(`Mmm. That was ${s.n.toLowerCase()}.`, 3000); updatePrompt(); return; }
+      if (s.edible) { audio.sfx('eat'); toast(`Mmm. That was ${s.n.toLowerCase()}. Safe to eat! (Noted in your journal)`, 3600); updatePrompt(); return; }
       // turn side on, so he can double over and be sick on the ground in front of his feet
       if (player.dir !== 'left' && player.dir !== 'right') player.dir = p.x < player.x ? 'left' : 'right';
-      const puddle = { x: Math.round(player.x + (player.dir === 'left' ? -1 : 1) * (isKid() ? 15 : 19)), y: Math.round(player.y) + 1, grow: 0, until: Infinity };
+      const puddle = { x: Math.round(player.x + (player.dir === 'left' ? -1 : 1) * (isBaby() ? 13 : isKid() ? 15 : 19)), y: Math.round(player.y) + 1, grow: 0, until: Infinity };
       pukes.push(puddle);
       audio.sfx('puke');
-      startTask('Feeling sick…', PUKE_SECS, () => { puddle.until = time + PUKE_STAYS; updatePrompt(); toast(`Bleurgh! That was ${s.n.toLowerCase()}. It is toxic.`, 4200); }, { puke: true, puddle });
+      startTask('Feeling sick…', PUKE_SECS, () => { puddle.until = time + PUKE_STAYS; updatePrompt(); toast(`Bleurgh! That was ${s.n.toLowerCase()}. It is toxic! (Noted in your journal)`, 4200); }, { puke: true, puddle });
     }
     function forageActions(p) {
-      const s = p.s, i = foraging.patches.indexOf(p), known = foraging.known(s.id);
+      const s = p.s, i = foraging.patches.indexOf(p), known = foraging.known(s.id), v = foraging.verdict(s.id);
       // ids are per patch, so a choice made with Q never carries over to the next plant
       const study = { id: 'study' + i, html: known ? `Look at the ${s.n.toLowerCase()} again` : `Look closely at the ${s.look}`, run: () => studyPatch(p) };
-      const eat = { id: 'eat' + i, html: !known ? 'Eat it without checking' : s.edible ? `Eat the ${s.n.toLowerCase()}` : `Eat the ${s.n.toLowerCase()} (toxic!)`, run: () => eatPatch(p) };
-      return known && s.edible ? [eat, study] : [study, eat];
+      const eat = { id: 'eat' + i, html: !known ? 'Eat it without checking' : `Eat the ${s.n.toLowerCase()}` + (v === 'toxic' ? ' (toxic!)' : v ? '' : ' (not tasted yet)'), run: () => eatPatch(p) };
+      return v === 'edible' ? [eat, study] : [study, eat];
     }
     let foragePage = 0;
     function forageJournal() {                        // F: berries, then mushrooms, then closed
@@ -891,8 +894,9 @@
     }
     function getActions() {
       const A = [];
-      const patch = !task && !fishing && phase !== 'confirm' && foraging.near(player.x, player.y - 4);
+      const patch = !task && !fishing && !swing && (isBaby() || phase !== 'confirm') && foraging.near(player.x, player.y - 4);
       if (patch) A.push(...forageActions(patch));
+      if (isBaby()) return A;
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
       if (isDad() && phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
@@ -908,15 +912,15 @@
     }
     function selectedAction(A) { return A.find(x => x.id === selAction) || A[0]; }
     function cycleAction() {
-      if (swapFx || isBaby() || task || fishing) return;
+      if (swapFx || task || fishing) return;
       const A = getActions(); if (A.length < 2) return;
       selAction = A[(A.indexOf(selectedAction(A)) + 1) % A.length].id;
       updatePrompt();
     }
     function interact() {
       if (swapFx) return;
-      if (isBaby()) { babyInteract(); return; }
       if (task) return;
+      if (isBaby()) { const B = getActions(); if (B.length) selectedAction(B).run(); else babyInteract(); return; }
       if (fishing) { fishAction(); return; }
       const A = getActions();
       if (A.length) { selectedAction(A).run(); return; }
@@ -944,9 +948,9 @@
     function updatePrompt() {
       const p = $('prompt'); let html = '';
       if (hunting.active) html = hunting.promptHtml();
-      else if (isBaby()) html = babyPrompt();
-      else if (isKid() && !fishing && !getActions().length) html = '<kbd>Tab</kbd> Switch character';
       else if (task) html = '';
+      else if (isBaby() && !getActions().length) html = babyPrompt();
+      else if (isKid() && !fishing && !getActions().length) html = '<kbd>Tab</kbd> Switch character';
       else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> ` + (/^(study|eat)\d/.test(sel.id) ? `Switch to: ${A[(A.indexOf(sel) + 1) % A.length].html}` : `Switch (${A.indexOf(sel) + 1}/${A.length})`) : ''); }
       else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; farther = deeper water';
       else if (fishing) html = fishing.state === 'bite' ? '<kbd>E</kbd> Hook it!' : fishing.state === 'fight' ? (fishing.fight.mode === 'calm' ? 'Hold <kbd>E</kbd> to reel in' : '<span class="warn">It is pulling hard! Let go of E!</span>') : fishing.state === 'wait' ? `Waiting for a bite… (${DEPTH[fishing.depth]} water) &nbsp;·&nbsp; <kbd>E</kbd> Reel in` : '';

@@ -1,4 +1,4 @@
-// Foraging: wild berries and mushrooms modelled on real species, some edible and some toxic, plus the foraging journal.
+// Foraging: wild berries and mushrooms modelled on real species, some edible and some toxic (you only find out by tasting), plus the journal.
 (function () {
   'use strict';
   const PAL = {
@@ -42,7 +42,7 @@
       clue: 'Red cap with white warts, white gills, a ring and a bulb at the base.',
       art: ['...rrrrr...', '.rrwrrrwrR.', 'rwrrrwrrrRR', 'rrrwrrrrwRR', '.ccccccccc.', '....wwc....', '...wwwcc...', '....wwc....', '...wwwcc...'] },
     { id: 'deathcap', kind: 'mushroom', n: 'Death cap', edible: false, look: 'pale olive-green cap',
-      clue: 'Olive cap, white gills, a ring, and a cup around the base. Deadly in real life.',
+      clue: 'Olive cap, white gills, a ring, and a cup around the base.',
       art: ['...eeeee...', '.eeeeeeeEE.', 'eeeeeeeEEEE', '.wwwwwwwww.', '....wwc....', '...ccccc...', '....wwc....', '..w.wwc.c..', '..wwwwccc..'] },
     { id: 'jackolantern', kind: 'mushroom', n: "Jack-o'-lantern", edible: false, look: 'bright orange cluster',
       clue: 'Chanterelle look-alike. Sharp, true gills and clumps growing from wood.',
@@ -73,6 +73,7 @@
         const x = Math.floor((3 + rnd() * (world.W - 6)) * T), y = Math.floor((3 + rnd() * (world.H - 6)) * T);
         if (world.at(Math.floor(x / T), Math.floor(y / T)) !== 0 || world.blocked(x - 7, y - 6, 14, 8)) continue;
         if (s.kind === 'mushroom' && !wooded(x, y)) continue;
+        if (Math.hypot(x - world.meadow.x, y - world.meadow.y) < world.meadow.r + 30) continue;      // the baby swings his net there
         if (Math.hypot(x - world.spawn.x, y - world.spawn.y) < 60 || patches.some(p => Math.hypot(p.x - x, p.y - y) < 44)) continue;
         patches.push({ s, x, y, back: 0 }); break;
       }
@@ -106,6 +107,8 @@
         return best;
       },
       known: id => !!log[id],
+      // null until someone has eaten one: the game never says what is safe before that
+      verdict: id => log[id] && log[id].eaten ? (BY_ID[id].edible ? 'edible' : 'toxic') : null,
       study(p) { const first = !log[p.s.id]; entry(p.s.id); save(); return first; },
       eat(p) { entry(p.s.id).eaten++; save(); p.back = now + REGROW; },
       draw(ctx, p, camX, camY) {
@@ -118,7 +121,7 @@
         const list = SPECIES.filter(s => s.kind === kind), found = list.filter(s => log[s.id]).length;
         const rows = list.map(s => !log[s.id]
           ? '<div class="forage dim"><span class="pic"></span><span>??? &middot; not found yet</span></div>'
-          : `<div class="forage"><img class="pic" src="${icon(s)}" alt=""><span><b>${s.n}</b> <span class="${s.edible ? 'yes' : 'no'}">${s.edible ? '✓ edible' : '✗ toxic'}</span><br><span class="note">${s.clue}</span></span></div>`);
+          : `<div class="forage"><img class="pic" src="${icon(s)}" alt=""><span><b>${s.n}</b> ${!log[s.id].eaten ? '<span class="dim">? not tasted</span>' : s.edible ? '<span class="yes">✓ edible</span>' : '<span class="no">✗ toxic</span>'}<br><span class="note">${s.clue}</span></span></div>`);
         return `<h3>Foraging journal: ${kind === 'berry' ? 'berries' : 'mushrooms'} (${found}/${list.length})</h3>${rows.join('')}` +
           `<div class="foot">Press F ${next}<br>Game only: never eat anything wild on the strength of this journal.</div>`;
       },

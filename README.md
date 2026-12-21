@@ -33,12 +33,11 @@ The third character is a 9-year-old with brown hair, a bright green t-shirt, dar
 
 ## Foraging
 
-Dad and the kid can forage the berries and mushrooms growing around the meadow (mushrooms stick close to trees and dead wood). Walk up to one, then **E** to do the selected thing and **Q** to switch between looking closely and eating it.
+All three characters can forage the berries and mushrooms growing around the meadow (mushrooms stick close to trees and dead wood). Walk up to one, then **E** to do the selected thing and **Q** to switch between looking closely and eating it.
 
-- Looking closely identifies it, says whether it is edible and adds it to the **foraging journal** (**F**: berries, then mushrooms, then close). Eating without looking is a gamble.
+- Looking closely names it, gives an identifying clue and adds it to the **foraging journal** (**F**: berries, then mushrooms, then close).
+- Nothing tells you what is safe. Eat one to find out, and the journal (shared by all three) remembers the result.
 - Eat a toxic one and you double over and puke; the puddle stays on the ground for 30 seconds. Eaten patches grow back after a game day or a night in the tent.
-- **Edible:** wild blueberry, red raspberry, blackberry, wild strawberry, golden chanterelle, king bolete, giant puffball.
-- **Toxic:** pokeweed, bittersweet nightshade, white baneberry, fly agaric, death cap, jack-o'-lantern.
 
 ## Hunting
 
