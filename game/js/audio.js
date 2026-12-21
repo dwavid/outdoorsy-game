@@ -61,6 +61,7 @@
     fire() { burst(0.8, 'bandpass', 520, 0.4, 0, 0.6); tone(180, 360, 0.5, 'triangle', 0.1); },
     sizzle() { burst(1.3, 'highpass', 4200, 0.09); },
     eat() { burst(0.06, 'lowpass', 1400, 0.3); burst(0.06, 'lowpass', 1400, 0.3, 0.18); },
+    puke() { tone(190, 70, 0.5, 'sawtooth', 0.12); burst(0.35, 'lowpass', 700, 0.3, 0.3); },
     croak() { tone(150, 95, 0.12, 'sawtooth', 0.09); tone(160, 100, 0.12, 'sawtooth', 0.09, 0.16); },
     hiss() { burst(0.5, 'highpass', 5200, 0.22); },
     squeak() { tone(1800, 2600, 0.06, 'sine', 0.06); },

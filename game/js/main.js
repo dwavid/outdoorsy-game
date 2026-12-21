@@ -47,6 +47,7 @@
       else if (e.code === 'Tab') e.preventDefault();
       else if (e.code === 'KeyJ' && !e.repeat) toggleJournal('fish');
       else if (e.code === 'KeyK' && !e.repeat) toggleJournal('collection');
+      else if (e.code === 'KeyF' && !e.repeat) forageJournal();
       else if (e.code === 'KeyH' && !e.repeat) startHunting();
       else if (e.code === 'KeyM' && !e.repeat) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1200);
       else if (e.code === 'Escape') { if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
@@ -177,6 +178,7 @@
       for (const d of wildlife.drawables(l, r, t, b)) list.push(d);
       if (pilePos) list.push({ type: '_pile', y: pilePos.y });
       for (const it of items) if (!collected.has(it.i) && it.x > l - 8 && it.x < r + 8 && it.y > t && it.y < b + 8) list.push({ type: '_item', it, y: it.y });
+      for (const p of foraging.patches) if (foraging.ripe(p) && p.x > l && p.x < r && p.y > t && p.y < b) list.push({ type: '_forage', p, y: p.y });
       list.sort((a, c) => a.y - c.y);
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
@@ -184,6 +186,7 @@
         else if (o.type === '_critter') wildlife.draw(o.c);
         else if (o.type === '_pile') drawPile();
         else if (o.type === '_item') drawItem(o.it);
+        else if (o.type === '_forage') foraging.draw(ctx, o.p, cam.x, cam.y);
         else if (o.type === 'campfire') spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
         else {
           let alpha = 1;
@@ -550,7 +553,7 @@
     }
     function renderSteps() {
       $('objective').querySelector('h2').textContent = isBaby() ? "Baby's day" : isKid() ? "Kid's day" : 'Today';
-      $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]} &nbsp;·&nbsp; <kbd>H</kbd> hunt`;
+      $('swhint').innerHTML = `<kbd>Tab</kbd> play as ${NAMES[ORDER[(ORDER.indexOf(active) + 1) % ORDER.length]]} &nbsp;·&nbsp; <kbd>H</kbd> hunt` + (isDad() ? ' &nbsp;·&nbsp; <kbd>F</kbd> forage' : '');
       if (hunting.active) {
         $('objective').querySelector('h2').textContent = 'Hunting';
         $('swhint').innerHTML = '<kbd>1</kbd> bow &nbsp;<kbd>2</kbd> slingshot &nbsp;·&nbsp; <kbd>J</kbd> hunting log &nbsp;·&nbsp; <kbd>H</kbd> leave';
@@ -561,8 +564,8 @@
       }
       if (isBaby()) { renderBabySteps(); return; }
       if (isKid()) {
-        $('swhint').innerHTML += ' &nbsp;·&nbsp; <kbd>K</kbd> collection';
-        $('steps').innerHTML = '<li class="now"><span class="box">›</span><span>Dig for worms, go fishing, and collect rocks and feathers</span></li>';
+        $('swhint').innerHTML += ' &nbsp;·&nbsp; <kbd>K</kbd> collection &nbsp;·&nbsp; <kbd>F</kbd> forage';
+        $('steps').innerHTML = '<li class="now"><span class="box">›</span><span>Dig for worms, fish, forage, and collect rocks and feathers</span></li>';
         $('inv').innerHTML = `<span>Worms <b>${worms}</b></span> <span>Fish <b>${fishCaught}</b></span> <span>Rocks <b>${countOf('rock')}</b></span> <span>Feathers <b>${countOf('feather')}</b></span>`;
         return;
       }
@@ -601,6 +604,7 @@
     function wakeUp() {
       const slept = ((6 - env.hour + 24) % 24) * 25;
       env.setHour(6);
+      foraging.regrow();
       burn(slept);                        // the fire eats firewood while you sleep (a game hour is 25 real seconds)
     }
     // the campfire eats 1 firewood from the pile every 30 s; once the pile is empty it burns out 30 s later
@@ -725,6 +729,38 @@
       journalEl().innerHTML = '<h3>Rocks</h3>' + Object.keys(COLLECT).filter(k => COLLECT[k].kind === 'rock').map(row).join('') +
         '<h3 style="margin-top:10px">Feathers</h3>' + Object.keys(COLLECT).filter(k => COLLECT[k].kind === 'feather').map(row).join('') + '<div class="foot">Press K to close</div>';
     }
+    // ---------------------------------------------------------- foraging: look closely at a berry or mushroom, or eat it
+    const foraging = window.createForaging({ world, T });
+    const PUKE_SECS = 3;
+    function studyPatch(p) {
+      const s = p.s, first = foraging.study(p);
+      audio.sfx(first ? 'twinkle' : 'tick');
+      toast(`${s.n}: ${s.edible ? 'edible' : 'TOXIC'}. ${s.clue}` + (first ? ' (Added to your journal, F)' : ''), 5200);
+      updatePrompt();
+    }
+    function eatPatch(p) {
+      const s = p.s;
+      foraging.eat(p);
+      if (s.edible) { audio.sfx('eat'); toast(`Mmm. That was ${s.n.toLowerCase()}.`, 3000); updatePrompt(); return; }
+      audio.sfx('puke');
+      startTask('Feeling sick…', PUKE_SECS, () => { updatePrompt(); toast(`Bleurgh! That was ${s.n.toLowerCase()}. It is toxic.`, 4200); }, { puke: true, drip: 0 });
+    }
+    function forageActions(p) {
+      const s = p.s, i = foraging.patches.indexOf(p), known = foraging.known(s.id);
+      // ids are per patch, so a choice made with Q never carries over to the next plant
+      const study = { id: 'study' + i, html: known ? `Look at the ${s.n.toLowerCase()} again` : `Look closely at the ${s.look}`, run: () => studyPatch(p) };
+      const eat = { id: 'eat' + i, html: !known ? 'Eat it without checking' : s.edible ? `Eat the ${s.n.toLowerCase()}` : `Eat the ${s.n.toLowerCase()} (toxic!)`, run: () => eatPatch(p) };
+      return known && s.edible ? [eat, study] : [study, eat];
+    }
+    let foragePage = 0;
+    function forageJournal() {                        // F: berries, then mushrooms, then closed
+      const el = $('journal'), open = el.classList.contains('show') && journalMode === 'forage';
+      foragePage = open ? foragePage + 1 : 0;
+      if (foragePage > 1) { el.classList.remove('show'); return; }
+      journalMode = 'forage';
+      el.innerHTML = foraging.journalHtml(foragePage ? 'mushroom' : 'berry', foragePage ? 'to close' : 'for mushrooms');
+      el.classList.add('show');
+    }
     const reach = () => ({ x: player.x, y: player.y - 4 });
     const chopTarget = () => (task || phase === 'confirm') ? null : world.choppableNear(player.x, player.y - 4, 30);
     const CHOP_SWING = 0.65;                                  // seconds per axe swing
@@ -815,6 +851,8 @@
     }
     function getActions() {
       const A = [];
+      const patch = !task && !fishing && phase !== 'confirm' && foraging.near(player.x, player.y - 4);
+      if (patch) A.push(...forageActions(patch));
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
       if (isDad() && phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
@@ -879,12 +917,16 @@
       p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
     }
     function updateCamp(dt) {
-      updateFishing(dt); steam(dt); updateBaby(dt);
+      updateFishing(dt); steam(dt); updateBaby(dt); foraging.update(dt);
       if (phase === 'camp' && woodMet && wormMet) { phase = 'fire'; renderSteps(); toast('Camp is ready. Time to light the campfire!', 4000); }
       if (!(task && task.cook)) burn(dt);
       if (task) {
         task.t += dt;
         if (task.sleep && !task.slept && task.t >= task.secs / 2) { task.slept = true; wakeUp(); }
+        if (task.puke && task.t < PUKE_SECS * 0.7 && (task.drip -= dt) <= 0) {
+          task.drip = 0.05; const [dx] = DIRV[player.dir];
+          chipsFx.push({ x: player.x + dx * 6, y: player.y - (isKid() ? 24 : 30), vx: dx * 40 + (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 30, life: 0.45, c: Math.random() < 0.5 ? '#9bbf3a' : '#c6d45a' });
+        }
         if (task.dig) {
           task.dp -= dt; task.ds -= dt;
           if (task.dp <= 0) { task.dp = 0.07; chipsFx.push({ x: task.dig.x + (Math.random() - 0.5) * 8, y: task.dig.y, vx: (Math.random() - 0.5) * 50, vy: -35 - Math.random() * 40, life: 0.45, c: Math.random() < 0.5 ? '#6b4a2e' : '#4b3322' }); }
@@ -1006,7 +1048,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { hunting, items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { foraging, hunting, items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();

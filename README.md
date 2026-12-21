@@ -31,6 +31,15 @@ The third character is a 9-year-old with brown hair, a bright green t-shirt, dar
 - Press **K** to open his collection (what he has found of each kind). Collected items are remembered in the browser.
 - **Q** switches between the actions available where he stands, as it does for Dad.
 
+## Foraging
+
+Dad and the kid can forage the berries and mushrooms growing around the meadow (mushrooms stick close to trees and dead wood). Walk up to one, then **E** to do the selected thing and **Q** to switch between looking closely and eating it.
+
+- Looking closely identifies it, says whether it is edible and adds it to the **foraging journal** (**F**: berries, then mushrooms, then close). Eating without looking is a gamble.
+- Eat a toxic one and you puke. Eaten patches grow back after a game day or a night in the tent.
+- **Edible:** wild blueberry, red raspberry, blackberry, wild strawberry, golden chanterelle, king bolete, giant puffball.
+- **Toxic:** pokeweed, bittersweet nightshade, white baneberry, fly agaric, death cap, jack-o'-lantern.
+
 ## Hunting
 
 Press **H** (not while you're chopping, fishing, etc.) to switch to hunting mode. The view changes to a fixed first-person look across the meadow, and animals wander past from the left and right.
@@ -72,6 +81,7 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
 - `game/` – the game (plain HTML5 canvas + JavaScript)
   - `js/world.js` – seeded world generation (ponds, trails, dense forest with glades, dead wood, scatter), collision and camp-spot judging
   - `js/hunting.js` – hunting mode (first-person view, crosshair, projectiles, animal sprites and the rarity table)
+  - `js/foraging.js` – berry and mushroom species, their pixel art, where they grow, and the journal
   - `js/butterflies.js` – the meadow butterflies (flutter, rest, startle, get caught)
   - `js/audio.js` – Web Audio synthesised ambience and effects; `js/env.js` – day/night clock, weather and lighting; `js/wildlife.js` – critters
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
