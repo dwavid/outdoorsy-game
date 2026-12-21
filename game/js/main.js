@@ -170,6 +170,7 @@
         const x = Math.round(d.x - cam.x), y = Math.round(d.y - cam.y);
         dot(x - 4, y - 1, 9, 3, '#5a3f27'); dot(x - 3, y - 2, 7, 1, '#6b4a2e'); dot(x - 2, y, 5, 1, '#46301e'); dot(x + 4, y - 3, 2, 1, '#6b4a2e');
       }
+      drawPuddles();
       // depth sort: everything standing on the ground is ordered by where its feet are
       const list = [];
       for (const o of world.objects) if (o.x > l && o.x < r && o.y > t && o.y < b) list.push(o);
@@ -216,6 +217,7 @@
       const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
       if (isBaby()) { drawBaby(px, py, player.dir, player.frame, swing); return; }
       if (fishing) { drawFishing(px, py); return; }
+      if (task && task.puke) { drawPuking(px, py); return; }
       if (isKid()) { ctx.drawImage(kidImg, player.frame * KW, ROW[player.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH); return; }
       if (task && task.chop) {
         ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
@@ -731,7 +733,41 @@
     }
     // ---------------------------------------------------------- foraging: look closely at a berry or mushroom, or eat it
     const foraging = window.createForaging({ world, T });
-    const PUKE_SECS = 3;
+    const PUKE_SECS = 3, PUKE_FROM = 0.5, PUKE_TO = 2.2, PUKE_STAYS = 30;
+    const pukes = [];                                          // puddles on the ground; each stays for 30 seconds
+    function drawPuddles() {
+      while (pukes.length && pukes[0].until <= time) pukes.shift();
+      for (const q of pukes) {
+        if (!q.grow) continue;
+        const x = q.x - cam.x, y = q.y - cam.y, w = Math.round(4 + 10 * q.grow);
+        dot(x - w / 2, y - 1, w, 3, '#8fa832'); dot(x - w / 2 + 2, y - 2, w - 4, 5, '#8fa832');
+        dot(x - w / 2 + 2, y - 1, Math.max(1, w - 6), 2, '#b5c944');
+        if (q.grow > 0.5) { dot(x - 3, y, 2, 1, '#d9b85a'); dot(x + 2, y - 1, 1, 1, '#6f7f26'); dot(x + 1, y + 1, 2, 1, '#d9b85a'); dot(x + 8, y + 2, 2, 1, '#8fa832'); dot(x - 9, y + 1, 1, 1, '#8fa832'); }
+      }
+    }
+    // doubled over: the legs stay put, the torso shears forward and the head hangs out in front, mouth open
+    // hip / neck = sprite rows; lean / drop = how far the head moves; mx, my = mouth in the left-facing frame
+    const HUNCH = { dad: { img: playerImg, w: FW, h: FH, foot: FOOT_Y, hip: 36, neck: 25, lean: 9, drop: 7, mx: 9, my: 19 },
+                    kid: { img: kidImg, w: KW, h: KH, foot: KFOOT, hip: 32, neck: 22, lean: 7, drop: 5, mx: 6, my: 19 } };
+    function drawPuking(px, py) {
+      const g = HUNCH[isKid() ? 'kid' : 'dad'], t = task.t, side = player.dir === 'left' ? -1 : 1;
+      const bend = Math.max(0, Math.min(1, t / 0.35, (PUKE_SECS - t) / 0.35)), heaving = t >= PUKE_FROM && t < PUKE_TO;
+      const lean = Math.round(g.lean * bend), drop = Math.round(g.drop * bend) + (heaving && Math.floor(t * 7) % 2 ? 1 : 0);
+      const x0 = px - g.w / 2, y0 = py - g.foot, sy = ROW[player.dir] * g.h;
+      const slice = (from, rows, dx, dy) => ctx.drawImage(g.img, 0, sy + from, g.w, rows, x0 + dx, y0 + from + dy, g.w, rows);
+      slice(g.hip, g.h - g.hip, 0, 0);                                                   // legs
+      for (let r = g.hip - 1; r >= g.neck; r--) { const k = (g.hip - r) / (g.hip - g.neck); slice(r, 1, side * Math.round(lean * k), Math.round(drop * k)); }
+      slice(0, g.neck, side * lean, drop);                                               // head
+      if (!heaving) return;
+      const mx = x0 + (side < 0 ? g.mx : g.w - g.mx - 3) + side * lean, my = y0 + g.my + drop;
+      dot(mx, my, 3, 3, '#2a0f10'); dot(mx, my + 2, 3, 1, '#a8453c');                    // open mouth
+      const q = task.puddle, fx = mx + (side < 0 ? 0 : 2), fy = my + 2, ex = q.x - cam.x, ey = q.y - cam.y;
+      for (let i = 0; i < 22; i++) {                                                     // a stream arcing down to the ground
+        const u = (i / 22 + t * 2.2) % 1, x = fx + (ex - fx) * u, y = fy + (ey - fy) * u * u;
+        dot(x - 1, y, 2 + (i % 3 === 0), 2, i % 4 === 0 ? '#d9b85a' : i % 2 ? '#8fa832' : '#b5c944');
+      }
+      for (let i = 0; i < 4; i++) { const u = (t * 3 + i / 4) % 1; dot(ex + (i - 1.5) * 5 * u, ey - Math.sin(u * Math.PI) * 4, 1, 1, '#b5c944'); }   // splashes
+    }
     function studyPatch(p) {
       const s = p.s, first = foraging.study(p);
       audio.sfx(first ? 'twinkle' : 'tick');
@@ -742,8 +778,12 @@
       const s = p.s;
       foraging.eat(p);
       if (s.edible) { audio.sfx('eat'); toast(`Mmm. That was ${s.n.toLowerCase()}.`, 3000); updatePrompt(); return; }
+      // turn side on, so he can double over and be sick on the ground in front of his feet
+      if (player.dir !== 'left' && player.dir !== 'right') player.dir = p.x < player.x ? 'left' : 'right';
+      const puddle = { x: Math.round(player.x + (player.dir === 'left' ? -1 : 1) * (isKid() ? 15 : 19)), y: Math.round(player.y) + 1, grow: 0, until: Infinity };
+      pukes.push(puddle);
       audio.sfx('puke');
-      startTask('Feeling sick…', PUKE_SECS, () => { updatePrompt(); toast(`Bleurgh! That was ${s.n.toLowerCase()}. It is toxic.`, 4200); }, { puke: true, drip: 0 });
+      startTask('Feeling sick…', PUKE_SECS, () => { puddle.until = time + PUKE_STAYS; updatePrompt(); toast(`Bleurgh! That was ${s.n.toLowerCase()}. It is toxic.`, 4200); }, { puke: true, puddle });
     }
     function forageActions(p) {
       const s = p.s, i = foraging.patches.indexOf(p), known = foraging.known(s.id);
@@ -923,10 +963,7 @@
       if (task) {
         task.t += dt;
         if (task.sleep && !task.slept && task.t >= task.secs / 2) { task.slept = true; wakeUp(); }
-        if (task.puke && task.t < PUKE_SECS * 0.7 && (task.drip -= dt) <= 0) {
-          task.drip = 0.05; const [dx] = DIRV[player.dir];
-          chipsFx.push({ x: player.x + dx * 6, y: player.y - (isKid() ? 24 : 30), vx: dx * 40 + (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 30, life: 0.45, c: Math.random() < 0.5 ? '#9bbf3a' : '#c6d45a' });
-        }
+        if (task.puke && task.t >= PUKE_FROM && task.t < PUKE_TO) task.puddle.grow = Math.min(1, (task.t - PUKE_FROM) / (PUKE_TO - PUKE_FROM));
         if (task.dig) {
           task.dp -= dt; task.ds -= dt;
           if (task.dp <= 0) { task.dp = 0.07; chipsFx.push({ x: task.dig.x + (Math.random() - 0.5) * 8, y: task.dig.y, vx: (Math.random() - 0.5) * 50, vy: -35 - Math.random() * 40, life: 0.45, c: Math.random() < 0.5 ? '#6b4a2e' : '#4b3322' }); }
