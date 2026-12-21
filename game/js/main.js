@@ -593,6 +593,16 @@
     function hideCheck() { $('check').classList.remove('show'); }
     function cancelCheck() { if (phase === 'confirm') phase = 'search'; check = null; ghostUntil = 0; hideCheck(); updatePrompt(); }
     function startTask(label, secs, done, extra) { task = Object.assign({ label, secs, t: 0, done }, extra || {}); $('ptext').textContent = label; $('progress').classList.add('show'); hideCheck(); updatePrompt(); }
+    const tentObj = () => world.objects.find(o => o.type === 'tent');
+    function nearTent() { const t = tentObj(); return !!t && Math.hypot(player.x - t.x, player.y - (t.y + 4)) < 56; }
+    // sleeping: fade out, jump the clock to 6:00 AM (today if it is before 6, otherwise tomorrow), fade back in
+    function sleepInTent() {
+      startTask('Sleeping…', 3.2, () => { player.frame = 0; updatePrompt(); toast('Good morning! You slept soundly in the tent.', 3200); }, { sleep: true, slept: false });
+    }
+    function wakeUp() {
+      env.setHour(6);
+      if (phase === 'fire') { phase = 'camp'; renderSteps(); }   // the evening chores start over with the new day
+    }
     function nearPit() { return pit && Math.hypot(player.x - pit.x, player.y - pit.y) < 58; }
 
     function nearPile() { return pilePos && Math.hypot(player.x - pilePos.x, player.y - pilePos.y) < 44; }
@@ -782,6 +792,7 @@
     function getActions() {
       const A = [];
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
+      if ((isDad() || isKid()) && campUp() && nearTent() && !fishing) A.push({ id: 'sleep', html: env.hour >= 6 ? 'Sleep in the tent until morning' : 'Sleep in the tent until 6:00 AM', run: sleepInTent });
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
       if (isDad() && phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
       if (isDad() && nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
@@ -847,6 +858,7 @@
       if (phase === 'camp' && woodMet && wormMet && isEvening()) { phase = 'fire'; renderSteps(); toast('Evening is here. Time to light the campfire!', 4000); }
       if (task) {
         task.t += dt;
+        if (task.sleep && !task.slept && task.t >= task.secs / 2) { task.slept = true; wakeUp(); }
         if (task.dig) {
           task.dp -= dt; task.ds -= dt;
           if (task.dp <= 0) { task.dp = 0.07; chipsFx.push({ x: task.dig.x + (Math.random() - 0.5) * 8, y: task.dig.y, vx: (Math.random() - 0.5) * 50, vy: -35 - Math.random() * 40, life: 0.45, c: Math.random() < 0.5 ? '#6b4a2e' : '#4b3322' }); }
@@ -959,6 +971,7 @@
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       if (hunting.active) hunting.draw(time);
       else { drawWorld(time); drawCooking(); drawGhost(time); drawLighting(time); drawGlow(time); env.drawWeather(); }
+      if (task && task.sleep) { const a = Math.min(1, 1 - Math.abs(task.t / task.secs * 2 - 1) + 0.0); ctx.fillStyle = `rgba(6,8,16,${Math.min(1, a * 1.6).toFixed(3)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
       if (swapFx) { ctx.fillStyle = `rgba(16,23,15,${Math.max(0, 1 - Math.abs(swapFx.t - 0.2) / 0.2).toFixed(3)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
       if (usedControls && player.moving) moved += dt;
       if (moved > 4) hint.classList.add('hide');
