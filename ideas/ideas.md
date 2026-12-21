@@ -10,7 +10,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 ## Camping
 - [x] Go into the tent to rest, sleep, or get out of the rain. If you sleep in the tent, you wake up the next day.
 - [ ] Pitch a hammock between two trees, as long as the space between them is clear and they're the right distance apart.
-- [ ] Firewood stack depletes while the fire is going: about 1 firewood every 30 seconds. When the stack is empty, the fire burns out after another 30 seconds.
+- [x] Firewood stack depletes while the fire is going: about 1 firewood every 30 seconds. When the stack is empty, the fire burns out after another 30 seconds.
 
 ## Exploring / World
 - [ ] Foraging. Collect edible berries, plants and mushrooms. If you eat the wrong ones, you puke.

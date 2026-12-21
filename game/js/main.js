@@ -538,7 +538,6 @@
     let wood = 0, pile = 0, pilePos = null, worms = 0, wormsDug = 0, woodMet = false, wormMet = false;
     const PILE_MAX = 30, PILE_GOAL = 10, WORM_GOAL = 5, FIRE_WOOD = 4;
     const dug = [];
-    const isEvening = () => env.hour >= 17 || env.hour < 4.5;
     const campUp = () => phase !== 'search' && phase !== 'confirm' && phase !== 'pitch';
     const NAMES = { dad: 'Dad', baby: 'the baby', kid: 'the kid' };
     function renderBabySteps() {
@@ -567,10 +566,10 @@
         $('inv').innerHTML = `<span>Worms <b>${worms}</b></span> <span>Fish <b>${fishCaught}</b></span> <span>Rocks <b>${countOf('rock')}</b></span> <span>Feathers <b>${countOf('feather')}</b></span>`;
         return;
       }
-      const fireDone = phase === 'done', waiting = phase === 'camp' && woodMet && wormMet && !isEvening();
+      const fireDone = phase === 'done';
       const done = [campUp(), woodMet, wormMet, fireDone];
       const labels = ['Set up camp (find a spot, pitch a tent)', `Stack firewood at camp (${Math.min(pile, PILE_GOAL)}/${PILE_GOAL})`,
-        `Dig up worms for bait (${Math.min(wormsDug, WORM_GOAL)}/${WORM_GOAL})`, 'Build a campfire' + (waiting ? ' (early evening, about 5 PM)' : '')];
+        `Dig up worms for bait (${Math.min(wormsDug, WORM_GOAL)}/${WORM_GOAL})`, 'Build a campfire'];
       const now = done.indexOf(false);
       $('steps').innerHTML = labels.map((s, i) =>
         `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="box">${done[i] ? '✓' : i === now ? '›' : '·'}</span><span>${s}</span></li>`).join('') +
@@ -600,8 +599,30 @@
       startTask('Sleeping…', 3.2, () => { player.frame = 0; updatePrompt(); toast('Good morning! You slept soundly in the tent.', 3200); }, { sleep: true, slept: false });
     }
     function wakeUp() {
+      const slept = ((6 - env.hour + 24) % 24) * 25;
       env.setHour(6);
-      if (phase === 'fire') { phase = 'camp'; renderSteps(); }   // the evening chores start over with the new day
+      burn(slept);                        // the fire eats firewood while you sleep (a game hour is 25 real seconds)
+    }
+    // the campfire eats 1 firewood from the pile every 30 s; once the pile is empty it burns out 30 s later
+    const BURN_EVERY = 30, OUT_AFTER = 30;
+    let burnT = 0, outT = 0;
+    function burn(sec) {
+      while (sec > 0 && phase === 'done' && pit) {
+        if (pile > 0) {
+          outT = 0; const step = Math.min(sec, BURN_EVERY - burnT); burnT += step; sec -= step;
+          if (burnT >= BURN_EVERY) {
+            burnT = 0; pile--; renderSteps(); updatePrompt();
+            if (pile === 0) toast('The firewood pile is empty. The fire will go out soon. Chop more wood!', 4200);
+            else if (pile === 3) toast('The firewood pile is running low.', 2600);
+          }
+        } else {
+          const step = Math.min(sec, OUT_AFTER - outT); outT += step; sec -= step;
+          if (outT >= OUT_AFTER) {
+            outT = 0; burnT = 0; pit.type = 'firepit'; pit.anim = false; world.camp = null; phase = 'fire'; renderSteps(); updatePrompt();
+            toast('The campfire has burned out. Stack more firewood to light it again.', 4200);
+          }
+        }
+      }
     }
     function nearPit() { return pit && Math.hypot(player.x - pit.x, player.y - pit.y) < 58; }
 
@@ -784,7 +805,7 @@
       if (damp) toast('The wood is damp from the rain, so the fire takes a while to catch…', 3200);
       startTask('Building the fire…', 2.2 * (1 + env.rain * 0.9), () => {
         audio.sfx('fire'); pit.type = 'campfire'; pit.anim = true; world.camp = { x: pit.x, y: pit.y };
-        phase = 'done'; renderSteps(); updatePrompt();
+        phase = 'done'; burnT = 0; outT = 0; renderSteps(); updatePrompt();
         $('check').innerHTML = '<h3>Camp is set</h3><div class="row"><span>Your tent is up and the fire is crackling. Nicely done. Catch a fish at the pond and cook it here.</span></div>';
         $('check').classList.add('show'); setTimeout(hideCheck, 6000);
       });
@@ -792,7 +813,6 @@
     function getActions() {
       const A = [];
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
-      if ((isDad() || isKid()) && campUp() && nearTent() && !fishing) A.push({ id: 'sleep', html: env.hour >= 6 ? 'Sleep in the tent until morning' : 'Sleep in the tent until 6:00 AM', run: sleepInTent });
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
       if (isDad() && phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
       if (isDad() && nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
@@ -801,6 +821,7 @@
       const ds = digState();
       if (ds === 'ok') A.push({ id: 'dig', html: 'Dig for worms' + (waterNear(Math.floor(digSpot().x / T), Math.floor(digSpot().y / T), 8) ? '' : ' (softer ground near water is better)'), run: dig });
       else if (ds === 'dug') A.push({ id: 'dug', html: 'Already dug here. Try fresh ground', run: () => toast('You already dug here. Try some fresh ground.', 2200) });
+      if ((isDad() || isKid()) && campUp() && nearTent() && !fishing) A.push({ id: 'sleep', html: env.hour >= 6 ? 'Sleep in the tent until morning' : 'Sleep in the tent until 6:00 AM', run: sleepInTent });
       return A;
     }
     function selectedAction(A) { return A.find(x => x.id === selAction) || A[0]; }
@@ -849,13 +870,14 @@
       else if (fishing) html = fishing.state === 'bite' ? '<kbd>E</kbd> Hook it!' : fishing.state === 'fight' ? (fishing.fight.mode === 'calm' ? 'Hold <kbd>E</kbd> to reel in' : '<span class="warn">It is pulling hard! Let go of E!</span>') : fishing.state === 'wait' ? `Waiting for a bite… (${DEPTH[fishing.depth]} water) &nbsp;·&nbsp; <kbd>E</kbd> Reel in` : '';
       else if (phase === 'search') html = '<kbd>E</kbd> Check this spot for camping';
       else if (phase === 'confirm') html = '<kbd>E</kbd> Make camp here &nbsp;·&nbsp; <kbd>Esc</kbd> Cancel';
-      else if (phase === 'fire') html = 'It is evening: walk over to the fire pit';
-      else if (phase === 'camp') html = !woodMet ? 'Chop dead, leaning or fallen wood and stack it in the pile at camp' : !wormMet ? 'Dig on soft ground for worms (E)' : 'Fish or relax until early evening, then light the campfire';
+      else if (phase === 'fire') html = 'Walk over to the fire pit to light a campfire';
+      else if (phase === 'camp') html = !woodMet ? 'Chop dead, leaning or fallen wood and stack it in the pile at camp' : !wormMet ? 'Dig on soft ground for worms (E)' : 'Walk over to the fire pit to light a campfire';
       p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
     }
     function updateCamp(dt) {
       updateFishing(dt); steam(dt); updateBaby(dt);
-      if (phase === 'camp' && woodMet && wormMet && isEvening()) { phase = 'fire'; renderSteps(); toast('Evening is here. Time to light the campfire!', 4000); }
+      if (phase === 'camp' && woodMet && wormMet) { phase = 'fire'; renderSteps(); toast('Camp is ready. Time to light the campfire!', 4000); }
+      if (!(task && task.cook)) burn(dt);
       if (task) {
         task.t += dt;
         if (task.sleep && !task.slept && task.t >= task.secs / 2) { task.slept = true; wakeUp(); }
