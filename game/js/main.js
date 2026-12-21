@@ -50,7 +50,7 @@
       else if (e.code === 'KeyF' && !e.repeat) forageJournal();
       else if (e.code === 'KeyH' && !e.repeat) startHunting();
       else if (e.code === 'KeyM' && !e.repeat) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1200);
-      else if (e.code === 'Escape') { if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
+      else if (e.code === 'Escape') { noted = null; if (fishing) stopFishing('You reel in the line.'); else cancelCheck(); }
     });
     window.addEventListener('keyup', e => {
       if (isAct(e.code)) held.delete('act');
@@ -733,6 +733,7 @@
     }
     // ---------------------------------------------------------- foraging: look closely at a berry or mushroom, or eat it
     const foraging = window.createForaging({ world, T });
+    let noted = null;                                          // the patch whose description is on screen
     const PUKE_SECS = 3, PUKE_FROM = 0.5, PUKE_TO = 2.2, PUKE_STAYS = 30;
     const pukes = [];                                          // puddles on the ground; each stays for 30 seconds
     function drawPuddles() {
@@ -774,11 +775,14 @@
       const s = p.s, first = foraging.study(p);
       audio.sfx(first ? 'twinkle' : 'tick');
       const v = foraging.verdict(s.id);
-      toast(`${s.n}. ${s.clue}` + (v ? ` You know it is ${v}.` : ' Is it safe? Only one way to find out.') + (first ? ' (Added to your journal, F)' : ''), 5200);
+      // the description stays up until he eats it or walks away (or presses Esc): no timer, so there is time to read
+      noted = p;
+      $('note').textContent = `${s.n}. ${s.clue}` + (v ? ` You know it is ${v}.` : ' Is it safe? Only one way to find out.') + (first ? ' (Added to your journal, F)' : '');
       updatePrompt();
     }
     function eatPatch(p) {
       const s = p.s;
+      noted = null;
       foraging.eat(p);
       if (s.edible) { audio.sfx('eat'); toast(`Mmm. That was ${s.n.toLowerCase()}. Safe to eat! (Noted in your journal)`, 3600); updatePrompt(); return; }
       // turn side on, so he can double over and be sick on the ground in front of his feet
@@ -830,7 +834,7 @@
       active = ORDER[(ORDER.indexOf(active) + 1) % ORDER.length];
       Object.assign(player, chars[active], { frame: 0, t: 0, moving: false });
       HB = isBaby() ? HB_BABY : isKid() ? HB_KID : HB_DAD;
-      held.clear(); cancelCheck();
+      held.clear(); cancelCheck(); noted = null;
       if (isBaby()) {
         babyIntro = true;
         toast(meadowFound ? 'The baby is up and about. Back to the butterflies!' : 'You are the baby now. Find a meadow full of flowers and butterflies, and catch 5!', 4200);
@@ -958,6 +962,8 @@
       else if (phase === 'confirm') html = '<kbd>E</kbd> Make camp here &nbsp;·&nbsp; <kbd>Esc</kbd> Cancel';
       else if (phase === 'fire') html = 'Walk over to the fire pit to light a campfire';
       else if (phase === 'camp') html = !woodMet ? 'Chop dead, leaning or fallen wood and stack it in the pile at camp' : !wormMet ? 'Dig on soft ground for worms (E)' : 'Walk over to the fire pit to light a campfire';
+      if (noted && (task || hunting.active || foraging.near(player.x, player.y - 4) !== noted)) noted = null;
+      $('note').classList.toggle('show', !!noted);
       p.innerHTML = html; p.classList.toggle('show', !!html && !$('check').classList.contains('show'));
     }
     function updateCamp(dt) {

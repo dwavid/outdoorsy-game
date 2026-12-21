@@ -10,7 +10,7 @@
   body { display: flex; align-items: center; justify-content: center; font-family: ui-monospace, Menlo, Consolas, monospace; }
   #game { image-rendering: pixelated; image-rendering: crisp-edges; display: block; background: #4d9140; }
   .panel { position: fixed; color: #f3ecdc; background: rgba(16, 23, 15, .8); border-radius: 10px; font-size: 14px; line-height: 1.45; pointer-events: none; white-space: nowrap; }
-  #hint { left: 50%; bottom: 62px; transform: translateX(-50%); padding: 8px 14px; letter-spacing: .02em; transition: opacity .8s; }
+  #hint { left: 50%; bottom: 80px; transform: translateX(-50%); padding: 8px 14px; letter-spacing: .02em; transition: opacity .8s; }
   #hint.hide { opacity: 0; }
   #msg { position: fixed; top: 12px; left: 12px; color: #ffb4a2; font-size: 13px; }
   #objective { top: 14px; left: 14px; padding: 10px 14px 12px; min-width: 250px; }
@@ -27,6 +27,8 @@
   #toast { top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 14px; opacity: 0; transition: opacity .35s; }
   #toast { width: max-content; max-width: min(520px, 90vw); white-space: normal; text-align: center; }
   #toast.show { opacity: 1; }
+  #note { left: 50%; bottom: 124px; transform: translateX(-50%); padding: 10px 16px; width: max-content; max-width: min(480px, 90vw); white-space: normal; text-align: center; display: none; }
+  #note.show { display: block; }
   #check { top: 14px; right: 14px; padding: 12px 16px 12px; width: min(380px, 36vw); display: none; }
   #check { white-space: normal; }
   #check.show { display: block; }
@@ -48,7 +50,7 @@
   #inv { flex-wrap: wrap; gap: 2px 14px; }
   #prompt { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 7px 14px; display: none; }
   #prompt .warn { color: #ff8a72; font-weight: 700; }
-  #prompt { width: max-content; max-width: 94vw; white-space: normal; text-align: center; }
+  #prompt { width: max-content; max-width: max(260px, calc(100vw - 340px)); white-space: normal; text-align: center; }
   #prompt.show { display: block; }
   body.hunting #game { cursor: none; }
   body.hunting #hint { display: none; }
@@ -64,6 +66,7 @@
 <div id="hint" class="panel">Arrow keys or WASD to walk &middot; hold Shift to run &middot; E to interact &middot; H to go hunting &middot; Tab to switch character</div>
 <div id="objective" class="panel"><h2>Today</h2><ul id="steps"></ul><div id="inv"></div><div id="swhint"></div></div>
 <div id="toast" class="panel"></div>
+<div id="note" class="panel"></div>
 <div id="check" class="panel"></div>
 <div id="journal" class="panel"></div>
 <div id="clock" class="panel"></div>
