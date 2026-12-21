@@ -907,7 +907,7 @@
       else if (isBaby()) html = babyPrompt();
       else if (isKid() && !fishing && !getActions().length) html = '<kbd>Tab</kbd> Switch character';
       else if (task) html = '';
-      else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> Switch (${A.indexOf(sel) + 1}/${A.length})` : ''); }
+      else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> ` + (/^(study|eat)\d/.test(sel.id) ? `Switch to: ${A[(A.indexOf(sel) + 1) % A.length].html}` : `Switch (${A.indexOf(sel) + 1}/${A.length})`) : ''); }
       else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; farther = deeper water';
       else if (fishing) html = fishing.state === 'bite' ? '<kbd>E</kbd> Hook it!' : fishing.state === 'fight' ? (fishing.fight.mode === 'calm' ? 'Hold <kbd>E</kbd> to reel in' : '<span class="warn">It is pulling hard! Let go of E!</span>') : fishing.state === 'wait' ? `Waiting for a bite… (${DEPTH[fishing.depth]} water) &nbsp;·&nbsp; <kbd>E</kbd> Reel in` : '';
       else if (phase === 'search') html = '<kbd>E</kbd> Check this spot for camping';
