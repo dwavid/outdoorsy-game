@@ -618,11 +618,14 @@
         } else {
           const step = Math.min(sec, OUT_AFTER - outT); outT += step; sec -= step;
           if (outT >= OUT_AFTER) {
-            outT = 0; burnT = 0; pit.type = 'firepit'; pit.anim = false; world.camp = null; phase = 'fire'; renderSteps(); updatePrompt();
-            toast('The campfire has burned out. Stack more firewood to light it again.', 4200);
+            putOut(); toast('The campfire has burned out. Stack more firewood to light it again.', 4200);
           }
         }
       }
+    }
+    function putOut() { outT = 0; burnT = 0; pit.type = 'firepit'; pit.anim = false; world.camp = null; phase = 'fire'; renderSteps(); updatePrompt(); }
+    function douseFire() {
+      startTask('Putting out the fire…', 2, () => { putOut(); toast('You put the fire out. The rest of the firewood stays in the pile.', 3200); });
     }
     function nearPit() { return pit && Math.hypot(player.x - pit.x, player.y - pit.y) < 58; }
 
@@ -815,6 +818,7 @@
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
       if (isDad() && phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
+      if (isDad() && phase === 'done' && nearPit()) A.push({ id: 'douse', html: 'Put out the fire', run: douseFire });
       if (isDad() && nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
       if (isDad() && chopTarget()) A.push({ id: 'chop', html: 'Chop for firewood', run: () => { const t = chopTarget(); if (t) chop(t); } });
       if (phase !== 'confirm' && waterSpot()) A.push({ id: 'fish', html: worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground', run: startCharge, raw: true });
