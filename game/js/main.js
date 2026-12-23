@@ -145,7 +145,7 @@
       if (alpha < 1) ctx.globalAlpha = 1;
     }
     // leafy canopies fade out when he walks behind them, so he never disappears into the woods
-    const CANOPY = /^(oak|pine|lean_half)/;
+    const CANOPY = /^(oak|pine|lean_half)/, FLAT = /^log_/;
 
     function drawGround(time) {
       const x0 = Math.max(0, Math.floor(cam.x / T)), x1 = Math.min(W - 1, Math.floor((cam.x + VIEW_W) / T));
@@ -172,9 +172,12 @@
       }
       drawPuddles();
       idle.drawWater();
+      // logs lie flat on the ground: they go down before anything that stands or flies, so nothing passes behind one
+      const shaking = o => o.shake > 0 ? (Math.floor(o.shake * 40) % 2 ? 1.5 : -1.5) : 0;
+      for (const o of world.objects) if (FLAT.test(o.type) && o.x > l && o.x < r && o.y > t && o.y < b) spr(o.type, o.x + shaking(o), o.y);
       // depth sort: everything standing on the ground is ordered by where its feet are
       const list = [];
-      for (const o of world.objects) if (o.x > l && o.x < r && o.y > t && o.y < b) list.push(o);
+      for (const o of world.objects) if (!FLAT.test(o.type) && o.x > l && o.x < r && o.y > t && o.y < b) list.push(o);
       list.push({ type: '_player', y: player.y });
       for (const d of idle.drawables(active)) list.push(d);
       for (const d of wildlife.drawables(l, r, t, b)) list.push(d);
@@ -195,8 +198,7 @@
         else {
           let alpha = 1;
           if (o.y > player.y && CANOPY.test(o.type) && Math.abs(o.x - player.x) < 40 && player.y > o.y - 100 && player.y - 50 < o.y - 24) alpha = 0.5;
-          const sh = o.shake > 0 ? (Math.floor(o.shake * 40) % 2 ? 1.5 : -1.5) : 0;
-          spr(o.type, o.x + sh, o.y, alpha);
+          spr(o.type, o.x + shaking(o), o.y, alpha);
         }
       }
       butterflies.draw();
@@ -262,7 +264,8 @@
 
     // ---------------------------------------------------------- fishing
     // states: cast -> wait (random) -> bite (a short window to press E) -> reel -> caught.  Walking away reels in.
-    let fishing = null, fishCaught = 0, meals = 0;
+    let fishing = null, meals = 0;
+    const creel = [];                                        // species names of the fish you are carrying, oldest first
     const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
     // species: w = how common in [shallow, mid, deep] water; lb = weight range; d = how hard it fights
     const FISH = [
@@ -344,7 +347,7 @@
       const { catch: what, sp, lb } = fishing; fishing = null;
       if (sp.boot) { audio.sfx('boot'); toast('You reeled in an old boot. Better luck next time.', 3200); }
       else {
-        fishCaught++; const j = journal[what] || (journal[what] = { count: 0, best: 0 }); j.count++;
+        creel.push(what); const j = journal[what] || (journal[what] = { count: 0, best: 0 }); j.count++;
         const record = lb > j.best; if (record) j.best = lb; saveJournal();
         audio.sfx(sp.rare ? 'rare' : 'catch'); renderSteps();
         toast(`You caught a ${lb.toFixed(1)} lb ${what}!` + (sp.rare ? ' A rare one!' : '') + (record && j.count > 1 ? ' New personal best.' : ''), 3600);
@@ -493,10 +496,11 @@
       const dx = pit.x - player.x, dy = pit.y - player.y;
       player.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
       audio.sfx('sizzle');
-      startTask('Cooking your fish…', 3.4, () => {
-        audio.sfx('eat'); fishCaught--; meals++; renderSteps(); updatePrompt();
+      const fish = creel.shift(); renderSteps();             // first caught, first cooked
+      startTask(`Cooking your ${fish.toLowerCase()}…`, 3.4, () => {
+        audio.sfx('eat'); meals++; renderSteps(); updatePrompt();
         toast(MEAL_LINES[(meals - 1) % MEAL_LINES.length], 3600);
-      }, { cook: true });
+      }, { cook: true, fish });
     }
     // the firewood pile: logs seen end-on, stacked in a pyramid (8, 7, 6, 5, 4 across = 30)
     function drawPile() {
@@ -519,12 +523,19 @@
       dot(x - 14, y - 12, 2, 12, '#5a3b22'); dot(x + 12, y - 12, 2, 12, '#5a3b22');          // two forked sticks
       dot(x - 15, y - 13, 2, 2, '#5a3b22'); dot(x + 12, y - 13, 2, 2, '#5a3b22');
       dot(x - 14, sy, 28, 2, '#8a6338'); dot(x - 14, sy, 28, 1, '#a97c45');                   // the spit
-      // the fish goes from silvery to golden to brown as it cooks
-      const body = u < 0.35 ? '#9fb4bc' : u < 0.7 ? '#d6a65a' : '#a8662c', belly = u < 0.35 ? '#e6eef0' : u < 0.7 ? '#f0cc7e' : '#c98a42';
-      dot(x - 6, sy - 3, 12, 5, body); dot(x - 6, sy + 1, 11, 1, belly);
-      dot(x + 6, sy - 2, 3, 3, body); dot(x + 8, sy - 4, 2, 7, body);                         // tail
-      dot(x - 5, sy - 2, 1, 1, '#1a1a1a');
-      if (u > 0.45) for (let i = 0; i < 3; i++) dot(x - 4 + i * 4, sy - 2 + (i % 2), 1, 1, '#6b3d1a');   // grill marks
+      drawCookingFish(task.fish, x, sy + 1, u);
+    }
+    // the very fish you caught, turned side on and threaded on the spit, browning as it cooks
+    const panFish = document.createElement('canvas');
+    function drawCookingFish(name, x, y, u) {
+      const c = window.CATCH_META[name];
+      panFish.width = c.h; panFish.height = c.w;             // the atlas holds them head up: a quarter turn back
+      const g = panFish.getContext('2d'); g.imageSmoothingEnabled = false;
+      g.translate(0, c.w); g.rotate(-Math.PI / 2); g.drawImage(catchImg, c.x, 0, c.w, c.h, 0, 0, c.w, c.h); g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = `rgba(150,78,22,${(0.68 * u).toFixed(3)})`; g.fillRect(0, 0, c.h, c.w);
+      if (u > 0.45) { g.fillStyle = 'rgba(60,28,10,0.7)'; for (let i = Math.round(c.h * 0.35); i < c.h * 0.75; i += 4) g.fillRect(i, Math.floor(c.w / 2) - 1, 1, 3); }   // grill marks
+      ctx.drawImage(panFish, x - Math.floor(c.h / 2), y - Math.ceil(c.w / 2));
     }
     function steam(dt) {
       if (task && task.cook && pit && Math.random() < dt * 14) chipsFx.push({ x: pit.x - 6 + Math.random() * 12, y: pit.y - 18, vx: (Math.random() - 0.5) * 12, vy: -60 - Math.random() * 25, life: 0.45 + Math.random() * 0.3, c: Math.random() < 0.5 ? '#f2efe6' : '#d8d2c2' });
@@ -574,7 +585,7 @@
       if (isKid()) {
         $('swhint').innerHTML += ' &nbsp;·&nbsp; <kbd>K</kbd> collection &nbsp;·&nbsp; <kbd>F</kbd> forage';
         $('steps').innerHTML = '<li class="now"><span class="box">›</span><span>Dig for worms, fish, forage, and collect rocks and feathers</span></li>';
-        $('inv').innerHTML = `<span>Worms <b>${worms}</b></span> <span>Fish <b>${fishCaught}</b></span> <span>Rocks <b>${countOf('rock')}</b></span> <span>Feathers <b>${countOf('feather')}</b></span>`;
+        $('inv').innerHTML = `<span>Worms <b>${worms}</b></span> <span>Fish <b>${creel.length}</b></span> <span>Rocks <b>${countOf('rock')}</b></span> <span>Feathers <b>${countOf('feather')}</b></span>`;
         return;
       }
       const fireDone = phase === 'done';
@@ -586,7 +597,7 @@
         `<li class="${done[i] ? 'done' : i === now ? 'now' : ''}"><span class="box">${done[i] ? '✓' : i === now ? '›' : '·'}</span><span>${s}</span></li>`).join('') +
         (phase === 'done' ? '<li class="now"><span class="box">★</span><span>Camp is set. Time to relax.</span></li>' : '');
       $('inv').innerHTML = `<span>Carrying wood <b>${wood}</b></span>` + (pilePos ? `<span>Pile <b>${pile}/${PILE_MAX}</b></span>` : '') + (campUp() ? `<span>Worms <b>${worms}</b></span>` : '') +
-        (fishCaught ? `<span>Fish <b>${fishCaught}</b></span>` : '') + (meals ? `<span>Meals <b>${meals}</b></span>` : '');
+        (creel.length ? `<span>Fish <b>${creel.length}</b></span>` : '') + (meals ? `<span>Meals <b>${meals}</b></span>` : '');
     }
     let toastTimer = 0;
     function toast(msg, ms) {
@@ -827,7 +838,11 @@
       const spec = world.CHOP[o.type];
       // face the thing he is chopping
       const r = o.rect, cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = cx - player.x, dy = cy - player.y;
-      player.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+      // a log is long, so its middle may be well off to one side: what counts is whether he is alongside it
+      let sideways = Math.abs(dx) > Math.abs(dy) * 1.3;
+      if (o.type === 'log_a') sideways = player.x < r.x - 2 || player.x > r.x + r.w + 2;           // only from the ends
+      else if (o.type === 'log_v') sideways = player.y - 4 >= r.y && player.y - 4 <= r.y + r.h;    // only from the sides
+      player.dir = sideways ? (dx < 0 ? 'left' : 'right') : (dy + 4 < 0 ? 'up' : 'down');
       const label = o.type.startsWith('log') ? 'Chopping up the log…' : 'Chopping the dead tree…';
       startTask(label, spec.hits * CHOP_SWING, () => {
         world.removeObject(o); world.addObject(spec.left, o.x, o.y);
@@ -918,7 +933,7 @@
       if (isBaby()) return A;
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
-      if (isDad() && phase === 'done' && nearPit() && fishCaught > 0) A.push({ id: 'cook', html: 'Cook a fish over the fire', run: cookFish });
+      if (isDad() && phase === 'done' && nearPit() && creel.length) A.push({ id: 'cook', html: `Cook the ${creel[0].toLowerCase()} over the fire`, run: cookFish });
       if (isDad() && phase === 'done' && nearPit()) A.push({ id: 'douse', html: 'Put out the fire', run: douseFire });
       if (isDad() && nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
       if (isDad() && chopTarget()) A.push({ id: 'chop', html: 'Chop for firewood', run: () => { const t = chopTarget(); if (t) chop(t); } });
@@ -1036,7 +1051,7 @@
     const env = window.createEnv(ctx, VIEW_W, VIEW_H, onEnvEvent);
     const wildlife = window.createWildlife({
       ctx, cam, world, player, env, audio, VIEW_W, VIEW_H, T,
-      toast, splash: (x, y) => splash(x, y), food: () => fishCaught, steal: () => { fishCaught = Math.max(0, fishCaught - 1); renderSteps(); updatePrompt(); },
+      toast, splash: (x, y) => splash(x, y), food: () => creel.length, steal: () => { creel.pop(); renderSteps(); updatePrompt(); },
     });
     const butterflies = window.createButterflies({ ctx, cam, world, env, VIEW_W, VIEW_H });
     // ---------------------------------------------------------- whoever you aren't playing keeps themselves busy
@@ -1121,7 +1136,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { foraging, hunting, items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, idle, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { foraging, hunting, items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, idle, get fishing() { return fishing; }, creel, get fishCaught() { return creel.length; }, set fishCaught(v) { creel.length = Math.min(v, creel.length); while (creel.length < v) creel.push('Perch'); renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();
