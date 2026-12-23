@@ -91,32 +91,23 @@ def frame(d, f):
     return s.render(GROUND)
 
 def hat(s, cx, hy, d, sx):
-    """purple panama: flat woven brim, tall tapered crown with a centre dent, and a wide dark band"""
-    by = hy - 4                                      # the row the brim sits on
+    """purple panama worn level and pulled down: a short creased crown, a dark band and a flat brim seen almost edge on"""
+    by = hy - 3                                      # top of the brim; its underside is just above the eyes
     side = d in ('left', 'right')
-    crown = cx - sx if side else cx
+    crown = cx
     mid = cx + sx if side else cx
-    weave = lambda x, y, t: t - (1 if x % 3 == 0 else 0)                    # the ridges of woven straw
-    # brim: thin and flat, with a bright outer edge and a shaded underside
-    for y, half in ((by - 1, 8), (by, 10), (by + 1, 9)):
-        for x in range(mid - half, mid + half):
-            if y == by + 1: t = 0 if x > mid + 2 else 1
-            else: t = 3 if x < mid - 5 else 2 if x < mid + 5 else 1
-            s.put(x, y, 'hat', weave(x, y, t) if y == by else t, 'brim')
-    # crown: narrower at the top
-    top = by - 8
-    for i, half in enumerate((4, 5, 5, 5, 6, 6, 6)):
-        y = top + 1 + i
-        for x in range(crown - half, crown + half):
-            s.put(x, y, 'hat', 3 if x < crown - half + 3 else 2 if x < crown + 2 else 1, 'crown')
-    for x in range(crown - 3, crown + 3): s.put(x, top, 'hat', 3 if x < crown else 2, 'crown')
-    if d in ('down', 'up'):                          # the pinched crease down the middle of the front
-        for y in range(top, top + 3): s.put(crown - 1, y, 'hat', 1, 'crown'); s.put(crown, y, 'hat', 1, 'crown')
-        s.put(crown - 2, top + 1, 'hat', 3, 'crown')
-    else:                                            # seen side on, the crease runs along the top
-        for x in range(crown - 2, crown + 3): s.put(x, top + 1, 'hat', 1, 'crown')
-    for x in range(crown - 6, crown + 6):            # band
-        s.put(x, by - 3, 'band', 3 if x < crown - 2 else 2, 'band'); s.put(x, by - 2, 'band', 2 if x < crown - 2 else 1, 'band')
+    def row(y, x0, x1, ramp, part, lit, dark):       # one row: lit on the left, shaded on the right
+        for x in range(x0, x1):
+            s.put(x, y, ramp, 3 if x < x0 + lit else 1 if x >= x1 - dark else 2, part)
+    row(by - 5, crown - 4, crown + 4, 'hat', 'crown', 3, 2)
+    for y in (by - 4, by - 3): row(y, crown - 5, crown + 5, 'hat', 'crown', 3, 3)
+    if side:                                         # the crease runs along the top
+        for x in range(crown - 2, crown + 2): s.put(x, by - 5, 'hat', 1, 'crown')
+    else:                                            # pinched dent in the middle of the front
+        for y in (by - 5, by - 4): s.put(crown - 1, y, 'hat', 1, 'crown'); s.put(crown, y, 'hat', 1, 'crown')
+    for y in (by - 2, by - 1): row(y, crown - 6, crown + 6, 'band', 'band', 4, 4)
+    row(by, mid - 9, mid + 9, 'hat', 'brim', 7, 5)                                      # brim: one lit row ...
+    for x in range(mid - 8, mid + 8): s.put(x, by + 1, 'hat', 1 if x < mid else 0, 'brim')   # ... and its shaded edge
 
 if __name__ == '__main__':
     sheet(frame, FW, FH, sys.argv[1] if len(sys.argv) > 1 else 'kid_sheet_1x.png')
