@@ -84,10 +84,11 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
   - `js/butterflies.js` – the meadow butterflies (flutter, rest, startle, get caught)
   - `js/audio.js` – Web Audio synthesised ambience and effects; `js/env.js` – day/night clock, weather and lighting; `js/wildlife.js` – critters; `js/animals.js` – draws the animal sprites for both the meadow and hunting
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
-  - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `kid.png`, `animals.png/js`, `world.js/json`
+  - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `kid.png`, `animals.png/js`, `catches.png/js`, `world.js/json`
 - `art/` – the generators for that art (Python + Pillow)
   - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`); their shared shading (`sprite.py`)
   - `art/animals/gen_animals.py` – all the animals (wildlife and hunting), shaded like the characters
+  - `art/fish/gen_catches.py` – what you pull out of the pond: each fish species and the old boot
   - `art/tiles/gen_tiles.py` – ground tiles (grass, dirt, animated water, auto-tiled edges) and objects (trees, bushes, rocks, campfire…)
 
 ## Regenerating the art

@@ -339,7 +339,23 @@
       Object.assign(f, { state: 'cast', t: 0, len: spot.dist, bx: spot.x, by: spot.y, depth, wait: (2.5 + Math.random() * 4.5) * env.biteMul(), nib: 0, nextNib: 1 + Math.random() * 1.5 });
       audio.sfx('cast'); updatePrompt();
     }
-    function stopFishing(msg) { fishing = null; if (msg) toast(msg); updatePrompt(); }
+    function stopFishing(msg) {
+      if (fishing && fishing.state === 'reel') { keepCatch(); return; }          // already landed: walking off doesn't lose it
+      fishing = null; if (msg) toast(msg); updatePrompt();
+    }
+    const REEL_SECS = 2, LIFT_SECS = 0.85;                  // the catch swings up out of the water, then hangs where you can see it
+    const catchImg = new Image(); catchImg.src = 'assets/catches.png';
+    function keepCatch() {
+      const { catch: what, sp, lb } = fishing; fishing = null;
+      if (sp.boot) { audio.sfx('boot'); toast('You reeled in an old boot. Better luck next time.', 3200); }
+      else {
+        fishCaught++; const j = journal[what] || (journal[what] = { count: 0, best: 0 }); j.count++;
+        const record = lb > j.best; if (record) j.best = lb; saveJournal();
+        audio.sfx(sp.rare ? 'rare' : 'catch'); renderSteps();
+        toast(`You caught a ${lb.toFixed(1)} lb ${what}!` + (sp.rare ? ' A rare one!' : '') + (record && j.count > 1 ? ' New personal best.' : ''), 3600);
+      }
+      updatePrompt();
+    }
     function fishAction() {
       const f = fishing;
       if (f.state === 'bite') {
@@ -388,17 +404,7 @@
         if (g.tension >= 1) { audio.sfx('snap'); stopFishing('The line snapped! The fish got away…'); }
         else if (g.prog >= 1) landFish(f);
       }
-      else if (f.state === 'reel' && f.t >= 0.85) {
-        const what = f.catch, sp = f.sp, lb = f.lb; fishing = null;
-        if (sp.boot) { audio.sfx('boot'); toast('You reeled in an old boot. Better luck next time.', 3200); }
-        else {
-          fishCaught++; const j = journal[what] || (journal[what] = { count: 0, best: 0 }); j.count++;
-          const record = lb > j.best; if (record) j.best = lb; saveJournal();
-          audio.sfx(sp.rare ? 'rare' : 'catch'); renderSteps();
-          toast(`You caught a ${lb.toFixed(1)} lb ${what}!` + (sp.rare ? ' A rare one!' : '') + (record && j.count > 1 ? ' New personal best.' : ''), 3600);
-        }
-        updatePrompt();
-      }
+      else if (f.state === 'reel' && f.t >= REEL_SECS) keepCatch();
     }
     // rod hand/tip positions in the 48x60 fishing frames (facing right; left is mirrored); [hand, tip] per pose: cast, hold, reel
     const ROD = {
@@ -463,7 +469,8 @@
         const u = Math.min(1, (f.t - 0.3) / 0.35); bx = tx + (bx - tx) * u; by = ty + (by - ty) * u - Math.sin(u * Math.PI) * 16;
       } else if (f.state === 'reel') {
         bx = tx + (bx - tx) * f.rk; by = ty + (by - ty) * f.rk;                 // start from where the fish was when it was landed
-        const u = Math.min(1, f.t / 0.85); bx = bx + (tx - bx) * u; by = by + (ty - by) * u - Math.sin(u * Math.PI) * 10;
+        const u = Math.min(1, f.t / LIFT_SECS), side = d === 'left' ? -1 : d === 'right' ? 1 : 0;      // ends just clear of the rod tip
+        bx = bx + (tx + side * 9 - bx) * u; by = by + (ty + (side ? 4 : 7) - by) * u - Math.sin(u * Math.PI) * 10;
       }
       pline(tx, ty, bx, by + bob, strain ? 'rgba(255,96,76,0.95)' : 'rgba(240,236,220,0.85)', f.state === 'wait' || f.state === 'cast' ? 7 : 2);
       const water = f.state === 'wait' || biting;
@@ -473,9 +480,8 @@
         ctx.beginPath(); ctx.ellipse(Math.round(bx) + 0.5, Math.round(by) + 3.5, 3 + r * 1.4, 1.5 + r * 0.6, 0, 0, 7); ctx.stroke();
       }
       if (f.state === 'reel' && f.t > 0.4) {                                    // the catch, dangling on the line
-        const boot = f.catch === 'Old boot';
-        dot(bx - 3, by + 1, 7, 3, boot ? '#4b3425' : '#9fb4bc'); dot(bx - 3, by + 3, 6, 1, boot ? '#30211a' : '#e9a24a');
-        dot(bx + 4, by + 1, 2, 3, boot ? '#4b3425' : '#7f98a2'); if (!boot) dot(bx - 2, by + 1, 1, 1, '#1a1a1a');
+        const c = window.CATCH_META[f.catch];
+        ctx.drawImage(catchImg, c.x, 0, c.w, c.h, Math.round(bx - c.w / 2), Math.round(by) - 1, c.w, c.h);
       } else {
         dot(bx - 1, by - 2 + bob, 3, 2, '#d8402e'); if (!biting) dot(bx - 1, by + bob, 3, 1, '#f2efe6');   // bobber (dunked on a bite)
       }

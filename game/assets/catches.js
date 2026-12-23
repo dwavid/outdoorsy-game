@@ -1,0 +1,1 @@
+window.CATCH_META = {"Perch": {"x": 0, "w": 8, "h": 15}, "Bluegill": {"x": 9, "w": 10, "h": 14}, "Rainbow trout": {"x": 20, "w": 9, "h": 18}, "Largemouth bass": {"x": 30, "w": 11, "h": 20}, "Catfish": {"x": 42, "w": 12, "h": 28}, "Golden trout": {"x": 55, "w": 9, "h": 15}, "Old boot": {"x": 65, "w": 14, "h": 12}};
