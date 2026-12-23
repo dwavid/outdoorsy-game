@@ -56,24 +56,29 @@ def frame(d, f):
     if d in ('down', 'up'):
         s.oval(cx - 9, hy + 1, 1.7, 2.1, 'skin', 'earl'); s.oval(cx + 9, hy + 1, 1.7, 2.1, 'skin', 'earr', -0.5)
         s.put(cx - 9, hy + 1, 'skin', 1, 'earl'); s.put(cx + 8, hy + 1, 'skin', 1, 'earr')
-    s.oval(cx, hy, 8.8, 8.0, 'skin', 'face', 0.5)
-    for x in range(cx - 4, cx + 4): s.put(x, hy + 7, 'skin', 1, 'face')        # chin shadow
+    s.oval(cx, hy, 8.8, 8.0, 'skin', 'face', 1.05)     # soft, even light: a smooth round head
+    for x in range(cx - 3, cx + 3): s.put(x, hy + 7, 'skin', 1, 'face')        # chin shadow
     if d == 'down':
-        for ex in (cx - 5, cx + 3):                                            # big shiny eyes
-            s.rect(ex, hy, ex + 1, hy + 2, 'dark', 'face'); s.put(ex, hy, 'white', 3, 'face')
-            s.put(ex, hy - 2, 'fawn', 2, 'face'); s.put(ex + 1, hy - 2, 'fawn', 2, 'face')
-        for x in (cx - 7, cx - 6, cx + 5, cx + 6): s.put(x, hy + 3, 'blush', 2 if x < cx else 1, 'face')
-        s.put(cx - 1, hy + 3, 'skin', 3, 'face'); s.put(cx, hy + 3, 'skin', 1, 'face')
-        s.put(cx - 1, hy + 5, 'lip', 1, 'face'); s.put(cx, hy + 5, 'lip', 2, 'face')
+        for ex in (cx - 5, cx + 3):                                            # big sparkly eyes, set low
+            s.rect(ex, hy, ex + 1, hy + 2, 'dark', 'face')
+            s.put(ex, hy, 'white', 3, 'face'); s.put(ex + 1, hy + 2, 'fawn', 3, 'face')
+        for x0 in (cx - 8, cx + 5):                                            # rosy cheeks
+            for x in range(x0, x0 + 3): s.put(x, hy + 3, 'blush', 2, 'face')
+            s.put(x0 + 1, hy + 4, 'blush', 3, 'face')
+        s.put(cx - 1, hy + 2, 'skin', 3, 'face'); s.put(cx, hy + 3, 'skin', 1, 'face')   # tiny nose
+        for x in (cx - 3, cx + 2): s.put(x, hy + 4, 'lip', 0, 'face')          # wide open grin
+        for x in range(cx - 2, cx + 2): s.put(x, hy + 5, 'lip', 0, 'face')
+        for x in (cx - 1, cx): s.put(x, hy + 5, 'white', 3, 'face'); s.put(x, hy + 6, 'lip', 2, 'face')   # two teeth, tongue
     elif side:
         ear = cx - sx * 4 - (1 if sx > 0 else 0)
-        s.rect(ear, hy, ear + 1, hy + 2, 'skin', 'ear', 0.3); s.put(ear + (1 if sx > 0 else 0), hy + 1, 'skin', 1, 'ear')
-        ex = cx + sx * 4 - (1 if sx > 0 else 0)
-        s.rect(ex, hy, ex, hy + 2, 'dark', 'face'); s.put(ex, hy, 'white', 3, 'face')
-        s.put(ex, hy - 2, 'fawn', 2, 'face'); s.put(ex + sx, hy - 2, 'fawn', 2, 'face')
-        s.put(cx + (8 if sx > 0 else -9), hy + 2, 'skin', 2, 'face')           # button nose
-        s.put(ex - sx, hy + 3, 'blush', 2, 'face'); s.put(ex - sx * 2, hy + 3, 'blush', 2, 'face')
-        s.put(ex + sx, hy + 5, 'lip', 1, 'face')
+        s.rect(ear, hy, ear + 1, hy + 2, 'skin', 'ear', 0.6); s.put(ear + (1 if sx > 0 else 0), hy + 1, 'skin', 1, 'ear')
+        def at(dx): return cx + dx if sx > 0 else cx - 1 - dx                  # dx = pixels toward the way he faces
+        for y in range(3):
+            for dx in (3, 4): s.put(at(dx), hy + y, 'dark', 0, 'face')
+        s.put(at(4), hy, 'white', 3, 'face'); s.put(at(3), hy + 2, 'fawn', 3, 'face')
+        s.put(at(8), hy + 2, 'skin', 2, 'face')                                # button nose
+        for dx in (1, 2, 3): s.put(at(dx), hy + 3, 'blush', 2, 'face')
+        s.put(at(3), hy + 4, 'lip', 0, 'face'); s.put(at(4), hy + 5, 'lip', 0, 'face'); s.put(at(5), hy + 5, 'white', 3, 'face'); s.put(at(6), hy + 4, 'lip', 0, 'face')
     # almost bald: just one little curl on top
     way, x0 = (sx, cx - (1 if sx < 0 else 0)) if side else (1, cx - 1)
     for dx, dy, t in ((0, -8, 1), (0, -9, 2), (1, -10, 3), (2, -10, 2), (3, -9, 1), (2, -8, 2)):
