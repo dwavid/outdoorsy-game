@@ -11,7 +11,7 @@ RAMPS = {
     'pants':  ['#1d1f28', '#30333f', '#494d5a', '#6a6f7d'],
     'shoe':   ['#6d685f', '#aaa498', '#dcd8cc', '#ffffff'],
     'hat':    ['#3a1a68', '#5f31a0', '#8a50d0', '#b482f0'],
-    'band':   ['#24104a', '#341865', '#4f2a85', '#6b3fa8'],
+    'band':   ['#140a28', '#22103f', '#311859', '#452474'],
     'belt':   ['#1a110d', '#2e1d12', '#47301c', '#c9a24a'],
     'diaper': ['#8796a6', '#b8c6d2', '#e2eaf0', '#ffffff'],
     'tape':   ['#2c5a88', '#4a86b8', '#7fb8e0', '#bfe0f6'],
@@ -45,7 +45,7 @@ class Sprite:
                 if round_ and x in (x0, x1) and y in (y0, y1): continue
                 s.put(x, y, ramp, s.light(x, y, (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2, (x1 - x0 + 1) / 2, (y1 - y0 + 1) / 2 * 1.3, bias), part)
 
-    def render(s, ground):
+    def render(s, ground, shadow=8):
         img = Image.new('RGBA', (s.w, s.h), (0, 0, 0, 0)); pix = img.load()
         cols = {}
         for (x, y), (r, t, part) in s.px.items():
@@ -57,7 +57,7 @@ class Sprite:
             cols[(x, y)] = col
         for x in range(s.w):                                 # soft ground shadow
             for y in (ground + 1, ground + 2):
-                if ((x + 0.5 - s.w / 2) / 8) ** 2 + ((y - ground - 1.2) / 1.6) ** 2 <= 1 and y < s.h: pix[x, y] = (10, 22, 12, 100)
+                if ((x + 0.5 - s.w / 2) / shadow) ** 2 + ((y - ground - 1.2) / 1.6) ** 2 <= 1 and y < s.h: pix[x, y] = (10, 22, 12, 100)
         for p, c in cols.items(): pix[p] = c + (255,)
         edge = {}
         for (x, y), c in cols.items():

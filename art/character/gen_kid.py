@@ -1,5 +1,5 @@
 """9-year-old kid sprite sheet: 4 walk frames x 4 directions (rows: down, left, right, up), 24x44 frames.
-Brown hair, bright green t-shirt, dark grey pants, purple sun hat. Shading lives in sprite.py.
+Brown hair, bright green t-shirt, dark grey pants, purple panama hat. Shading lives in sprite.py.
 Output: kid_sheet_1x.png  (copy to game/assets/kid.png).  Needs Pillow."""
 import sys
 from sprite import Sprite, sheet
@@ -91,18 +91,32 @@ def frame(d, f):
     return s.render(GROUND)
 
 def hat(s, cx, hy, d, sx):
-    """wide-brimmed sun hat: floppy brim with a shaded underside, rounded crown, band and stitching"""
-    by = hy - 4
+    """purple panama: flat woven brim, tall tapered crown with a centre dent, and a wide dark band"""
+    by = hy - 4                                      # the row the brim sits on
     side = d in ('left', 'right')
-    off = sx if side else 0
     crown = cx - sx if side else cx
-    s.oval(cx + off, by + 0.5, 9.6, 2.7, 'hat', 'brim', 0.2)
-    for x in range(cx + off - 8, cx + off + 8): s.put(x, by + 2, 'hat', 0 if x > cx + 3 else 1, 'brim')
-    s.oval(crown, by - 3, 6.0, 4.4, 'hat', 'crown', 0.3)
-    for x in range(crown - 5, crown + 5):
-        s.put(x, by - 1, 'band', 3 if x < crown - 1 else 2, 'band'); s.put(x, by, 'band', 2 if x < crown - 1 else 1, 'band')
-    s.put(crown - 3, by - 5, 'hat', 3, 'crown'); s.put(crown - 2, by - 6, 'hat', 3, 'crown'); s.put(crown - 1, by - 6, 'hat', 3, 'crown')
-    for x in range(cx + off - 7, cx + off + 7, 3): s.put(x, by + 1, 'hat', 3 if x < cx else 2, 'brim')  # stitching
+    mid = cx + sx if side else cx
+    weave = lambda x, y, t: t - (1 if x % 3 == 0 else 0)                    # the ridges of woven straw
+    # brim: thin and flat, with a bright outer edge and a shaded underside
+    for y, half in ((by - 1, 8), (by, 10), (by + 1, 9)):
+        for x in range(mid - half, mid + half):
+            if y == by + 1: t = 0 if x > mid + 2 else 1
+            else: t = 3 if x < mid - 5 else 2 if x < mid + 5 else 1
+            s.put(x, y, 'hat', weave(x, y, t) if y == by else t, 'brim')
+    # crown: narrower at the top
+    top = by - 8
+    for i, half in enumerate((4, 5, 5, 5, 6, 6, 6)):
+        y = top + 1 + i
+        for x in range(crown - half, crown + half):
+            s.put(x, y, 'hat', 3 if x < crown - half + 3 else 2 if x < crown + 2 else 1, 'crown')
+    for x in range(crown - 3, crown + 3): s.put(x, top, 'hat', 3 if x < crown else 2, 'crown')
+    if d in ('down', 'up'):                          # the pinched crease down the middle of the front
+        for y in range(top, top + 3): s.put(crown - 1, y, 'hat', 1, 'crown'); s.put(crown, y, 'hat', 1, 'crown')
+        s.put(crown - 2, top + 1, 'hat', 3, 'crown')
+    else:                                            # seen side on, the crease runs along the top
+        for x in range(crown - 2, crown + 3): s.put(x, top + 1, 'hat', 1, 'crown')
+    for x in range(crown - 6, crown + 6):            # band
+        s.put(x, by - 3, 'band', 3 if x < crown - 2 else 2, 'band'); s.put(x, by - 2, 'band', 2 if x < crown - 2 else 1, 'band')
 
 if __name__ == '__main__':
     sheet(frame, FW, FH, sys.argv[1] if len(sys.argv) > 1 else 'kid_sheet_1x.png')

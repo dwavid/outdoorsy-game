@@ -24,7 +24,7 @@ The toddler is slower (hold Shift to toddle faster), wears a diaper and carries 
 
 ## Playing the kid
 
-The third character is a 9-year-old with brown hair, a bright green t-shirt, dark grey pants and a purple sun hat. He has no fixed goals, but he can:
+The third character is a 9-year-old with brown hair, a bright green t-shirt, dark grey pants and a purple panama hat. He has no fixed goals, but he can:
 
 - **Dig for worms** (**E** on soft ground, no camp needed) and **fish** (same controls as Dad). Worms and fish are shared with Dad, so the kid can dig the bait for Dad's campfire goal.
 - **Collect rocks and feathers** that lie around the meadow: smooth river stones (near water), speckled granite, rare quartz crystals, and sparrow, blue jay, cardinal and rare hawk feathers. Walk up and press **E**. Items glint now and then so they are easy to spot.

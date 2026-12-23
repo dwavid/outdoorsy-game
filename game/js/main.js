@@ -68,7 +68,7 @@
     let HB = HB_DAD;                                         // feet hitbox, centred on (x, y - 3)
     // three playable characters: the grownup (dad), the baby toddler and the 9-year-old kid. `player` is whoever you are controlling right now;
     // the other one stands where you left them.
-    const BW = 24, BH = 36, BFOOT = 33;                      // toddler sprite frame, and the row where his feet touch the ground
+    const BW = 18, BH = 22, BFOOT = 19;                      // toddler sprite frame, and the row where his feet touch the ground
     const KW = 24, KH = 44, KFOOT = 41;                      // kid sprite frame, and the row where his feet touch the ground
     const ORDER = ['dad', 'baby', 'kid'];                    // Tab cycles through these
     const chars = { dad: null, baby: { x: world.spawn.x + 28, y: world.spawn.y + 6, dir: 'down' }, kid: { x: world.spawn.x - 26, y: world.spawn.y + 8, dir: 'down' } };
@@ -237,23 +237,23 @@
     // ---------------------------------------------------------- the toddler's butterfly net
     // pose of the net in world coordinates: wx, wy = his feet; t = seconds into a swing (null = held upright at his side)
     function netPose(wx, wy, dir, t) {
-      const side = dir === 'left' ? -1 : 1, hx = wx + (dir === 'left' ? -6 : dir === 'right' ? 6 : 8), hy = wy - 13;
+      const side = dir === 'left' ? -1 : 1, hx = wx + (dir === 'left' ? -4 : dir === 'right' ? 4 : 5), hy = wy - 4;
       let tx, ty;
-      if (t === null) { tx = hx + side * 3; ty = hy - 18; }
+      if (t === null) { tx = hx + side * 2; ty = hy - 13; }
       else {
         const phi = { right: 0, down: 90, left: 180, up: 270 }[dir];
         const u = t < 0.12 ? 0 : t < 0.4 ? (t - 0.12) / 0.28 : 1, e = u * u * (3 - 2 * u);
         const th = (phi - 70 + 140 * e) * Math.PI / 180;
-        tx = hx + Math.cos(th) * 20; ty = hy + Math.sin(th) * 12;
+        tx = hx + Math.cos(th) * 16; ty = hy + Math.sin(th) * 10;
       }
       const L = Math.hypot(tx - hx, ty - hy) || 1;
-      return { hx, hy, tx, ty, cx: tx + (tx - hx) / L * 4, cy: ty + (ty - hy) / L * 4 };
+      return { hx, hy, tx, ty, cx: tx + (tx - hx) / L * 3, cy: ty + (ty - hy) / L * 3 };
     }
     function drawNet(wx, wy, dir, t) {
       const n = netPose(wx, wy, dir, t), X = v => Math.round(v - cam.x), Y = v => Math.round(v - cam.y);
       pline(X(n.hx), Y(n.hy) + 1, X(n.tx), Y(n.ty) + 1, '#6b4a2a'); pline(X(n.hx), Y(n.hy), X(n.tx), Y(n.ty), '#cfa264');
       ctx.fillStyle = 'rgba(236,246,255,0.45)'; ctx.strokeStyle = '#f4f1e6'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.ellipse(X(n.cx) + 0.5, Y(n.cy) + 0.5, 5, 5, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(X(n.cx) + 0.5, Y(n.cy) + 0.5, 4, 4, 0, 0, 7); ctx.fill(); ctx.stroke();
       dot(X(n.cx) - 1, Y(n.cy) - 1, 1, 1, 'rgba(255,255,255,0.7)');
     }
     function drawBaby(px, py, dir, frame, sw, rec) {
@@ -752,7 +752,7 @@
     // hip / neck = sprite rows; lean / drop = how far the head moves; mx, my = mouth in the left-facing frame
     const HUNCH = { dad: { img: playerImg, w: FW, h: FH, foot: FOOT_Y, hip: 36, neck: 25, lean: 9, drop: 7, mx: 9, my: 19 },
                     kid: { img: kidImg, w: KW, h: KH, foot: KFOOT, hip: 32, neck: 22, lean: 7, drop: 5, mx: 6, my: 19 },
-                    baby: { img: babyImg, w: BW, h: BH, foot: BFOOT, hip: 27, neck: 17, lean: 6, drop: 4, mx: 6, my: 14 } };
+                    baby: { img: babyImg, w: BW, h: BH, foot: BFOOT, hip: 17, neck: 14, lean: 3, drop: 2, mx: 4, my: 13 } };
     function drawPuking(px, py) {
       const g = HUNCH[active], t = task.t, side = player.dir === 'left' ? -1 : 1;
       const bend = Math.max(0, Math.min(1, t / 0.35, (PUKE_SECS - t) / 0.35)), heaving = t >= PUKE_FROM && t < PUKE_TO;
@@ -789,7 +789,7 @@
       if (s.edible) { audio.sfx('eat'); toast(`Mmm. That was ${s.n.toLowerCase()}. Safe to eat! (Noted in your journal)`, 3600); updatePrompt(); return; }
       // turn side on, so he can double over and be sick on the ground in front of his feet
       if (player.dir !== 'left' && player.dir !== 'right') player.dir = p.x < player.x ? 'left' : 'right';
-      const puddle = { x: Math.round(player.x + (player.dir === 'left' ? -1 : 1) * (isBaby() ? 13 : isKid() ? 15 : 19)), y: Math.round(player.y) + 1, grow: 0, until: Infinity };
+      const puddle = { x: Math.round(player.x + (player.dir === 'left' ? -1 : 1) * (isBaby() ? 9 : isKid() ? 15 : 19)), y: Math.round(player.y) + 1, grow: 0, until: Infinity };
       pukes.push(puddle);
       audio.sfx('puke');
       startTask('Feeling sick…', PUKE_SECS, () => { puddle.until = time + PUKE_STAYS; updatePrompt(); toast(`Bleurgh! That was ${s.n.toLowerCase()}. It is toxic! (Noted in your journal)`, 4200); }, { puke: true, puddle });
