@@ -259,7 +259,9 @@
     function drawBaby(px, py, dir, frame, sw, rec) {
       const wx = rec ? rec.x : player.x, wy = rec ? rec.y : player.y, t = sw ? sw.t : null;
       if (dir === 'up') drawNet(wx, wy, dir, t);                                  // facing away: the net is behind him
-      ctx.drawImage(babyImg, frame * BW, ROW[dir] * BH, BW, BH, px - BW / 2, py - BFOOT, BW, BH);
+      // after butterflies (in their meadow, or mid-swing) he gets his laughing face: rows 4-7 of the sheet
+      const chasing = !rec && (!!sw || butterflies.inMeadow(wx, wy, 1.05));
+      ctx.drawImage(babyImg, frame * BW, (ROW[dir] + (chasing ? 4 : 0)) * BH, BW, BH, px - BW / 2, py - BFOOT, BW, BH);
       if (dir !== 'up') drawNet(wx, wy, dir, t);
     }
 

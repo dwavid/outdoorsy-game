@@ -16,7 +16,7 @@ Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact. When
 ## Playing the baby
 
 Press **Tab** (or **C**) to cycle through the grownup, the baby toddler and the 9-year-old kid (not while you're in the middle of chopping, fishing, etc.). Whoever you aren't playing stays put where you left them.
-The toddler is slower (hold Shift to toddle faster), wears a diaper and carries a small butterfly net. His goals:
+The toddler is slower (hold Shift to toddle faster), wears a diaper and carries a small butterfly net. He squints and laughs when he is after butterflies (in the meadow or swinging the net). His goals:
 
 1. **Find the flower meadow.** It's a big open field full of flowers, a little west of the trailhead (follow the trail west from the first bend).
 2. **Catch 5 butterflies.** Press **E** to swing the net. Butterflies flutter and rest on the flowers, and dart away if you run up on them, so sneak up. They sleep at night and hide from the rain.

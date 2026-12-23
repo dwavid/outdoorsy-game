@@ -68,9 +68,11 @@ class Sprite:
         for p, c in edge.items(): pix[p] = c + (255,)
         return img
 
-def sheet(frame, fw, fh, out):
-    img = Image.new('RGBA', (fw * 4, fh * 4), (0, 0, 0, 0))
-    for r, d in enumerate(('down', 'left', 'right', 'up')):
-        for f in range(4): img.paste(frame(d, f), (f * fw, r * fh))
+def sheet(frame, fw, fh, out, also=()):
+    looks = [frame, *also]                               # each extra look adds another four rows
+    img = Image.new('RGBA', (fw * 4, fh * 4 * len(looks)), (0, 0, 0, 0))
+    for k, look in enumerate(looks):
+        for r, d in enumerate(('down', 'left', 'right', 'up')):
+            for f in range(4): img.paste(look(d, f), (f * fw, (k * 4 + r) * fh))
     img.save(out)
     img.resize((img.width * 6, img.height * 6), Image.NEAREST).save(out.replace('_1x', '_preview'))
