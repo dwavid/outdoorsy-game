@@ -94,8 +94,7 @@ def hat(s, cx, hy, d, sx):
     """purple panama worn level and pulled down: a short creased crown, a dark band and a flat brim seen almost edge on"""
     by = hy - 3                                      # top of the brim; its underside is just above the eyes
     side = d in ('left', 'right')
-    crown = cx
-    mid = cx + sx if side else cx
+    crown = mid = cx                                 # the brim sticks out equally all the way round
     def row(y, x0, x1, ramp, part, lit, dark):       # one row: lit on the left, shaded on the right
         for x in range(x0, x1):
             s.put(x, y, ramp, 3 if x < x0 + lit else 1 if x >= x1 - dark else 2, part)
