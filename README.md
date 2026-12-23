@@ -102,4 +102,5 @@ python3 art/tiles/gen_tiles.py
 ## Art style
 
 Clean, flat-ish tones in the spirit of classic handheld RPGs: a few tones per material, hard tone bands
-instead of dithering, light from the top-left, and a few small details for character.
+instead of dithering, light from the top-left, and a few small details for character. Foliage is built from
+overlapping leaf tufts and boughs with sunlit crowns and deep, cool shadows.

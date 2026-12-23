@@ -3,8 +3,8 @@
 Run from anywhere:  python3 art/tiles/gen_tiles.py
 Writes game/assets/tiles.png, objects.png and world.json.
 
-Style rules (matching the character): top-left light, 4-5 tone ramps per material,
-Bayer-dithered gradients, periodic noise so tiles repeat seamlessly, and selective
+Style rules (matching the character): top-left light, 4-6 tone ramps per material,
+flat hard-edged tone bands, leaf tufts for foliage, periodic noise so tiles repeat seamlessly, and selective
 darkening instead of flat black outlines.
 """
 import json, math, os, random
@@ -27,9 +27,13 @@ RAMPS = {
     'bark':  ['#27170e', '#43291a', '#63402a', '#855a3a', '#a57a52'],
     'stone': ['#2c3136', '#4a5157', '#737b83', '#9fa7ae', '#cdd3d8'],
     'dead':  ['#2a231e', '#4a4038', '#6f6356', '#968978', '#bdb09b'],
-    'autumn': ['#5c2410', '#8a3c14', '#b8581c', '#dd7a2a', '#f5a63e'],
     'canvas': ['#5e4a2a', '#9a7b3f', '#cfae60', '#e8d08e', '#f7ebc2'],
     'orange': ['#7a2e0c', '#b8481a', '#d9611d', '#f58c3c', '#ffb36b'],
+    # six-tone ramps for trees and plants: hue shifts from blue-black shadow to yellow sunlight
+    'foliage': ['#06210f', '#0c3a1c', '#17592a', '#2a7d30', '#5ea336', '#a4c746'],
+    'needles': ['#051a16', '#0a2e24', '#12452e', '#1f6137', '#3b8440', '#7cae4c'],
+    'fall':    ['#2a0d0a', '#54190e', '#8a3212', '#bd5a18', '#e48a24', '#f8c249'],
+    'trunk':   ['#1c0c0c', '#35191a', '#59312a', '#7f4e32', '#a8714a', '#c99763'],
 }
 RGB = {k: [hx(c) for c in v] for k, v in RAMPS.items()}
 BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
@@ -226,69 +230,141 @@ def shadow(img, cx, cy, rx, ry, alpha=80):
                     px[x, y] = (8, 24, 12, alpha)
 
 def trunk(px, x0, x1, y0, y1, flare=4, seed=0):
-    cx = (x0 + x1) / 2
+    """Ridged bark lit from the left, shaded under the canopy, with roots splaying at the foot."""
+    r = random.Random(seed * 13 + 7)
+    grain = {x: r.choice([-0.9, 0.0, 0.0, 0.8]) for x in range(x0 - flare - 3, x1 + flare + 4)}
     for y in range(y0, y1 + 1):
         fl = max(0, y - (y1 - flare))
         for x in range(x0 - fl, x1 + fl + 1):
+            if y == y1 and fl and (x - x0 + 1) % 4 == 0: continue          # gaps between the roots
             u = (x - (x0 - fl)) / max(1, (x1 + fl) - (x0 - fl))
-            v = 3.2 - u * 3.0 + bayer(x, y) * 0.6
-            if (x + seed) % 3 == 0 and (y // 5 + x) % 2: v -= 0.9           # bark furrows
-            put(px, x, y, 'bark', math.floor(v + 0.5))
+            v = 4.2 - u * 3.4 + grain[x] * (1 if (y + x * 5) % 11 > 2 else -0.4)
+            if u < 0.1: v -= 1.2
+            put(px, x, y, 'trunk', math.floor(v + 0.5))
+
+def leaf_clump(px, w, h, cx, cy, r, ramp, level, rnd):
+    """One scalloped tuft of leaves: sunlit cap, mid body, dark underside."""
+    ph = rnd.random() * 6.28
+    for y in range(int(cy - r - 2), int(cy + r + 3)):
+        for x in range(int(cx - r - 2), int(cx + r + 3)):
+            if not (0 <= x < w and 0 <= y < h): continue
+            dx, dy = x + 0.5 - cx, (y + 0.5 - cy) * 1.15
+            a = math.atan2(dy, dx)
+            rr = r * (1 + 0.16 * math.sin(a * 6 + ph) + 0.08 * math.sin(a * 11 - ph))
+            d = math.hypot(dx, dy)
+            if d > rr: continue
+            lit = -(dx * 0.5 + dy) / r                      # +1 toward the light, -1 underneath
+            v = level
+            if lit > 0.35 + 0.12 * math.sin(x * 2.1 + ph): v += 1
+            elif lit < -0.45 + 0.12 * math.sin(x * 1.7 - ph): v -= 1
+            if d > rr - 1.3 and lit < -0.55: v -= 1
+            put(px, x, y, ramp, max(0, v))
+
+def canopy(px, w, h, blobs, ramp, seed, size=5.0, step=5.0):
+    """Fill the union of (cx, cy, r) blobs with overlapping leaf tufts, lit as one big rounded mass."""
+    rnd = random.Random(seed)
+    x0 = min(c - r for c, _, r in blobs); x1 = max(c + r for c, _, r in blobs)
+    y0 = min(c - r for _, c, r in blobs); y1 = max(c + r for _, c, r in blobs)
+    def level(x, y):
+        u = (x - x0) / max(1, x1 - x0); v = (y - y0) / max(1, y1 - y0)
+        lobe = 0.0                                       # each lobe is lit as its own ball: bright crown, shaded belly
+        inside = [b for b in blobs if math.hypot(x - b[0], y - b[1]) <= b[2]]
+        if inside:
+            cx, cy, r = max(inside, key=lambda b: b[1])
+            lobe = -((x - cx) * 0.5 + (y - cy)) / r
+        return max(1, min(4, int(math.floor(3.9 - v * 2.6 - abs(u - 0.4) * 0.8 + lobe * 1.25))))
+    for cx, cy, r in blobs:                              # dark heart, so gaps between tufts read as depth
+        for y in range(h):
+            for x in range(w):
+                if math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r - 1.5: put(px, x, y, ramp, max(0, level(x, y) - 1))
+    spots = []
+    y = y0 + size * 0.6; row = 0
+    while y < y1:
+        x = x0 + size * 0.6 + (row % 2) * step / 2
+        while x < x1:
+            qx, qy = x + rnd.uniform(-1.3, 1.3), y + rnd.uniform(-1.3, 1.3)
+            if any(math.hypot(qx - cx, qy - cy) <= r - size * 0.45 for cx, cy, r in blobs): spots.append((qx, qy))
+            x += step
+        y += step * 0.75; row += 1
+    for qx, qy in sorted(spots, key=lambda p: p[1] + rnd.uniform(-1.5, 1.5)):
+        leaf_clump(px, w, h, qx, qy, size * rnd.uniform(0.85, 1.15), ramp, level(qx, qy), rnd)
 
 OAK_LAYOUTS = [
     [(32, 33, 22, -0.8), (15, 40, 13, -0.5), (49, 40, 13, -0.5), (23, 24, 15, -0.1), (42, 24, 15, -0.2), (32, 41, 15, 0.0), (31, 17, 13, 0.3), (18, 35, 10, 0.2), (46, 33, 9, 0.0)],
     [(32, 38, 23, -0.8), (13, 46, 12, -0.5), (51, 46, 12, -0.5), (21, 30, 14, -0.1), (44, 30, 14, -0.2), (32, 24, 13, 0.2), (32, 44, 14, 0.0)],
     [(32, 29, 17, -0.8), (20, 38, 11, -0.5), (44, 38, 11, -0.5), (32, 20, 12, 0.1), (26, 33, 12, 0.0), (39, 33, 11, 0.0)],
 ]
-def oak(seed=1, layout=0, ramp='leaf'):
+def oak(seed=1, layout=0, ramp='foliage'):
     w, h = 64, 96
     img = new(w, h); px = img.load()
-    trunk(px, 27, 36, 54 if layout != 2 else 42, 88, 4, seed)
-    for k, (cx, cy, r, b) in enumerate(OAK_LAYOUTS[layout]):
-        clump(px, w, h, cx, cy, r, ramp, b, seed + k)
-    for x in range(26, 38):                       # canopy shadow on the trunk
-        for y in range(55, 60):
+    top = 54 if layout != 2 else 42
+    trunk(px, 27, 36, top - 8, 88, 5, seed)
+    stroke(px, w, h, [(31, top + 12, 4), (23, top - 2, 3)], 'trunk'); stroke(px, w, h, [(33, top + 9, 3), (42, top - 3, 2)], 'trunk')
+    leaves = new(w, h)
+    canopy(leaves.load(), w, h, [(cx, cy, r) for cx, cy, r, _ in OAK_LAYOUTS[layout]], ramp, seed)
+    lp = leaves.load()
+    for x in range(w):                                    # the canopy throws its shadow down the trunk
+        low = max((y for y in range(h) if lp[x, y][3]), default=None)
+        if low is None: continue
+        for y in range(low + 1, min(h, low + 6)):
             c = px[x, y]
-            if c[3]: px[x, y] = tuple(int(v * 0.7) for v in c[:3]) + (255,)
-    outline(img, 0.28, (8, 20, 10))
+            if c[3]: px[x, y] = tuple(int(v * 0.6) for v in c[:3]) + (255,)
+    img.alpha_composite(leaves)
+    outline(img, 0.45, (4, 14, 8))
     shadow(img, 32, 89, 23, 5, 70)
     return img, (32, 88)
 
 def pine(seed=2, tiers=None):
     w, h = 48, 100
     img = new(w, h); px = img.load()
-    cx = 23.5
-    tiers = tiers or [(5, 34, 11), (20, 52, 15), (36, 70, 19), (52, 88, 22)]
-    trunk(px, 21, 26, min(84, tiers[-1][1] - 8), 94, 2, seed)   # trunk always reaches up under the lowest tier
-    for ti, (ya, yb, hw) in enumerate(tiers):
-        for y in range(ya, yb + 1):
-            t = (y - ya) / (yb - ya)
-            half = hw * (0.12 + 0.88 * t)
-            for x in range(int(cx - half - 1), int(cx + half + 2)):
-                if x < 0 or x >= w: continue
-                ex = (x + 0.5 - cx) / max(half, 1)
-                if abs(ex) > 1: continue
-                edge = half * 0.0 + (1 if (x + ti) % 4 < 2 else 0)
-                if y > yb - 3 + edge: continue      # serrated lower edge
-                v = 2.6 - ex * 1.5 + (0.45 - t) * 0.9 + bayer(x, y) * 0.8
-                if y >= yb - 5: v -= 1.1                              # underside of each tier
-                put(px, x, y, 'pine', math.floor(v + 0.5))
-    outline(img, 0.3, (6, 18, 14))
+    cx = 24
+    tiers = tiers or [(4, 28, 8), (16, 43, 12), (29, 58, 15), (43, 73, 19), (57, 88, 22)]
+    trunk(px, 21, 26, min(84, tiers[-1][1] - 8), 94, 3, seed)   # trunk always reaches up under the lowest tier
+    rnd = random.Random(seed)
+    n = len(tiers)
+    for ti in range(n - 1, -1, -1):                              # bottom tier first, each one above overlaps it
+        ya, yb, hw = tiers[ti]
+        tier = new(w, h); tp = tier.load()
+        count = max(3, int(hw / 3.2) | 1)
+        boughs = []
+        for k in range(count):
+            f = k / (count - 1) * 2 - 1                          # -1 left edge .. +1 right edge
+            tip_x = cx + f * (hw - 2) + rnd.uniform(-1, 1)
+            tip_y = yb - 6 * f * f + rnd.uniform(-2, 2) + (1 - abs(f)) * 1
+            boughs.append((abs(f), f, tip_x, tip_y))
+        for _, f, tx, ty in sorted(boughs, reverse=True):        # outer boughs behind, centre ones in front
+            sx, sy = cx + f * 2, ya + abs(f) * (ty - ya) * 0.35
+            length = max(1, ty - sy)
+            for y in range(int(sy), int(ty) + 1):
+                t = min(1.0, max(0.0, (y - sy) / length))
+                mid = sx + (tx - sx) * t ** 1.15
+                half = 0.6 + min(4.6, hw * 0.3) * math.sin(math.pi * min(1, t * 0.8 + 0.04))
+                for x in range(int(mid - half - 1), int(mid + half + 2)):
+                    e = (x + 0.5 - mid) / half
+                    if abs(e) > 1 or not (0 <= x < w): continue
+                    if t > 0.72 and (x + y // 2) % 3 == 0 and abs(e) > 0.3: continue        # ragged needle tips
+                    v = 3.0 - e * 0.7 - f * 0.55
+                    if t > 0.78: v -= 1.6                        # underside of the bough
+                    elif 0.45 < t and e < -0.05: v += 1            # sunlit ridge
+                    elif t < 0.25: v -= 1                        # tucked under the tier above
+                    if (x * 3 + y * 5) % 7 == 0: v -= 1          # needle texture
+                    put(tp, x, y, 'needles', math.floor(v + 0.5))
+        outline(tier, 0.45, (3, 14, 12))
+        img.alpha_composite(tier)
+    outline(img, 0.45, (3, 14, 12))
     shadow(img, 24, 95, 17, 4, 70)
     return img, (24, 94)
 
 def bush(berries=False, seed=3):
     w, h = 36, 28
     img = new(w, h); px = img.load()
-    clump(px, w, h, 10, 17, 9, 'leaf', -0.4, seed)
-    clump(px, w, h, 25, 16, 10, 'leaf', -0.3, seed + 1)
-    clump(px, w, h, 17, 11, 11, 'leaf', 0.2, seed + 2)
+    canopy(px, w, h, [(10, 17, 8.5), (25, 16, 9.5), (17, 12, 10)], 'foliage', seed, size=3.8, step=3.8)
     if berries:
         for (x, y) in [(9, 16), (14, 8), (21, 13), (26, 18), (18, 18), (12, 20)]:
-            put(px, x, y, 'leaf', 1)
+            put(px, x, y, 'foliage', 1)
             px[x, y] = (196, 40, 52, 255); px[x + 1, y] = (150, 24, 44, 255)
             px[x, y - 1] = (240, 120, 120, 255)
-    outline(img, 0.28, (8, 20, 10))
+    outline(img, 0.45, (4, 14, 8))
     shadow(img, 18, 25, 16, 3, 70)
     return img, (18, 24)
 
@@ -501,7 +577,7 @@ def leaning(half=False, mirror=False):
     stroke(px, w, h, [(44, 42, 4), (58, 36, 3), (68, 32, 2)], 'dead'); stroke(px, w, h, [(52, 28, 3), (48, 16, 2)], 'dead')
     if half:                                   # a few leaves still hanging on
         for (cx, cy, r) in [(58, 30, 6), (64, 27, 5), (62, 35, 5), (68, 34, 5), (49, 17, 5), (45, 21, 5), (52, 14, 4), (14, 47, 4), (18, 51, 4)]:
-            clump(px, w, h, cx, cy, r, 'leaf', -0.1, int(cx * 3 + cy))
+            canopy(px, w, h, [(cx, cy, r + 0.5)], 'foliage', int(cx * 3 + cy), size=3.0, step=3.0)
     cracks(img, 11, 14)
     outline(img, 0.3, (16, 12, 10)); shadow(img, 24, 92, 19, 4, 70)
     anchor = (22, 91)
@@ -565,8 +641,8 @@ def pack_objects(items):
 def main():
     meta = build_tiles()
     items = {}
-    items['oak'] = oak(1, 0); items['oak2'] = oak(7, 1); items['oak3'] = oak(13, 2); items['oak_fall'] = oak(5, 0, 'autumn')
-    items['pine'] = pine(2); items['pine2'] = pine(9, [(14, 42, 10), (30, 60, 14), (46, 78, 17)])
+    items['oak'] = oak(1, 0); items['oak2'] = oak(7, 1); items['oak3'] = oak(13, 2); items['oak_fall'] = oak(5, 0, 'fall')
+    items['pine'] = pine(2); items['pine2'] = pine(9, [(14, 34, 8), (26, 49, 11), (39, 64, 14), (52, 79, 17)])
     items['dead1'] = dead_tree(0); items['dead2'] = dead_tree(1)
     items['lean_dead_r'] = leaning(False, False); items['lean_dead_l'] = leaning(False, True)
     items['lean_half_r'] = leaning(True, False); items['lean_half_l'] = leaning(True, True)

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const PAL = {
-    k: '#1c1a22', g: '#3a7634', G: '#69ad4d', d: '#25552a', w: '#f6f2e6', c: '#d8cbb0', t: '#a89878',
+    k: '#1c1a22', g: '#2a7d30', G: '#8fbe42', d: '#0c3a1c', w: '#f6f2e6', c: '#d8cbb0', t: '#a89878',
     r: '#d6303a', R: '#8e1c2c', p: '#e0607a', u: '#5366b8', U: '#2f3a78', l: '#9fb0e8', v: '#4a1f52', V: '#8a4f9a',
     m: '#b02a66', y: '#f5b32a', Y: '#c9801a', o: '#e8701c', O: '#a8440e', b: '#9a5c2c', B: '#6a3a1a', e: '#aab060', E: '#7c8442',
   };
@@ -51,7 +51,21 @@
   const BY_ID = {};
   for (const s of SPECIES) BY_ID[s.id] = s;
 
+  // a dark rim in each neighbour's own colour (heavier underneath), so plants read like the trees do
+  function rim(ctx, art, x, y) {
+    const at = (i, j) => PAL[(art[j] || '')[i]];
+    for (let j = -1; j <= art.length; j++) for (let i = -1; i <= art[0].length; i++) {
+      if (at(i, j)) continue;
+      const c = at(i, j - 1) || at(i - 1, j) || at(i + 1, j) || at(i, j + 1);
+      if (!c) continue;
+      const k = at(i, j - 1) ? 0.28 : 0.45;
+      ctx.fillStyle = `rgb(${[1, 3, 5].map(n => Math.round(parseInt(c.slice(n, n + 2), 16) * k)).join(',')})`;
+      ctx.fillRect(x + i, y + j, 1, 1);
+    }
+  }
+
   function paint(ctx, art, x, y) {
+    rim(ctx, art, x, y);
     for (let j = 0; j < art.length; j++) for (let i = 0; i < art[j].length; i++) {
       const c = PAL[art[j][i]]; if (c) { ctx.fillStyle = c; ctx.fillRect(x + i, y + j, 1, 1); }
     }
@@ -89,8 +103,8 @@
     const icons = {};
     function icon(s) {
       if (!icons[s.id]) {
-        const c = document.createElement('canvas'); c.width = 14; c.height = 10;
-        paint(c.getContext('2d'), s.art, Math.floor((14 - s.art[0].length) / 2), 10 - s.art.length);
+        const c = document.createElement('canvas'); c.width = 16; c.height = 12;
+        paint(c.getContext('2d'), s.art, Math.floor((16 - s.art[0].length) / 2), 11 - s.art.length);
         icons[s.id] = c.toDataURL();
       }
       return icons[s.id];

@@ -93,9 +93,21 @@
       const R = (c, x, y, w, hh, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(hh)); };
       for (const L of [{ base: 104, amp: 16, fr: 0.011, ph: 1, col: '#86a8b8' }, { base: 112, amp: 11, fr: 0.021, ph: 3, col: '#628c6c' }])
         for (let x = 0; x < W; x++) { const y = L.base - L.amp * (0.5 + 0.5 * Math.sin(x * L.fr + L.ph) * Math.cos(x * L.fr * 0.37)); R(b, x, y, 1, HORIZON + 4 - y, L.col); }
-      const pine = (c, x, y, hh, col, hi) => { const n = Math.round(hh / 4); R(c, x, y - hh, 1, hh, '#3a2a1c'); for (let k = 0; k < n; k++) { const w = 3 + k * 2, yy = y - hh + k * 4; R(c, x - w / 2, yy, w, 4, col); if (hi) R(c, x - w / 2, yy, Math.ceil(w / 2), 1, hi); } };
-      for (let x = -4; x < W + 6; x += 4 + srnd() * 5) pine(b, x, HORIZON + 3, 18 + srnd() * 16, '#2f5a3a', '#3e704a');
-      for (let x = 0; x < W + 6; x += 9 + srnd() * 12) pine(b, x, HORIZON + 6, 14 + srnd() * 12, '#264a30', '#2f5a3a');
+      // boughs in layers, matching the meadow trees: lit on the left, ragged dark underside   (cols: shadow, body, light)
+      const pine = (c, x, y, hh, cols) => {
+        const n = Math.round(hh / 4); R(c, x, y - hh, 1, hh, '#35191a');
+        for (let k = n - 1; k >= 0; k--) {
+          const w = 3 + k * 2, yy = y - hh + k * 4;
+          for (let i = 0; i < w; i++) {
+            const e = i / (w - 1) * 2 - 1, top = Math.round(Math.abs(e) * 2), low = 5 + (i % 2);
+            R(c, x - w / 2 + i, yy + top, 1, low - top, e < 0.2 ? cols[1] : cols[0]);
+            if (e < 0 && i % 3 !== 2) R(c, x - w / 2 + i, yy + top, 1, 2, cols[2]);
+            R(c, x - w / 2 + i, yy + low - 1, 1, 1, cols[0]);
+          }
+        }
+      };
+      for (let x = -4; x < W + 6; x += 4 + srnd() * 5) pine(b, x, HORIZON + 3, 18 + srnd() * 16, ['#1b4636', '#2a6045', '#4a8656']);
+      for (let x = 0; x < W + 6; x += 9 + srnd() * 12) pine(b, x, HORIZON + 6, 14 + srnd() * 12, ['#0a2e24', '#12452e', '#2f7040']);
       for (let y = HORIZON + 2; y < H; y++) R(b, 0, y, W, 1, mix('#7fb35c', '#3d7c33', (y - HORIZON) / (H - HORIZON)));
       for (let i = 0; i < 520; i++) {                                                    // grass tufts, bigger and sparser toward the viewer
         const d = Math.pow(srnd(), 1.4), y = HORIZON + 6 + d * (H - HORIZON - 8), x = srnd() * W, s = 1 + Math.floor(d * 3);
@@ -107,8 +119,15 @@
         R(b, x, y, s, s, c);
       }
       // foreground cover: leafy bushes in the bottom corners and a fringe of grass blades along the bottom, like looking out from a blind
-      const bush = (cx0, cy0, rx, ry, cols) => { for (let k = 0; k < 140; k++) { const a = srnd() * 6.283, r = Math.sqrt(srnd()); const x = cx0 + Math.cos(a) * rx * r, y = cy0 + Math.sin(a) * ry * r; R(f, x, y, 4, 3, cols[Math.floor(srnd() * cols.length)]); } };
-      bush(18, H - 8, 40, 26, ['#2a5a2c', '#357034', '#1f4a24', '#447f3c']); bush(W - 22, H - 6, 44, 28, ['#2a5a2c', '#357034', '#1f4a24', '#447f3c']);
+      const bush = (cx0, cy0, rx, ry) => {                  // overlapping leaf tufts, drawn top down, brighter toward the crown
+        const tufts = Array.from({ length: 90 }, () => { const a = srnd() * 6.283, r = Math.sqrt(srnd()); return [cx0 + Math.cos(a) * rx * r, cy0 + Math.sin(a) * ry * r]; }).sort((p, q) => p[1] - q[1]);
+        const tones = ['#06210f', '#0c3a1c', '#17592a', '#2a7d30', '#5ea336', '#a4c746'];
+        for (const [x, y] of tufts) {
+          const L = Math.max(1, Math.min(4, Math.round(2.4 - (y - cy0) / ry * 1.6 - (x - cx0) / rx * 0.5)));
+          R(f, x - 3, y - 1, 7, 4, tones[L]); R(f, x - 2, y - 3, 5, 2, tones[L]); R(f, x - 2, y - 3, 3, 2, tones[L + 1]); R(f, x - 1, y + 3, 4, 1, tones[L - 1]);
+        }
+      };
+      bush(18, H - 8, 40, 26); bush(W - 22, H - 6, 44, 28);
       for (let x = 0; x < W; x += 2) { const hh = 6 + srnd() * 10; R(f, x, H - hh, 2, hh, srnd() < 0.5 ? '#2c6a2c' : '#3f8a36'); R(f, x, H - hh, 1, 2, '#6fb85a'); }
     })();
 
