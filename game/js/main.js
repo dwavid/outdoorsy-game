@@ -311,6 +311,7 @@
     // where a cast would land: the first water ahead of him (power 0 = min distance), out to CAST_REACH px further
     // at full power; the line stops at the far shore if the pond is smaller than that
     const CAST_REACH = 200, CHARGE_TIME = 1.1;
+    const REEL_REF = 110;                                   // px of line: a cast this long reels in at the base speed
     function waterSpot(power = 0) {
       if ((task || fishing) && !(fishing && fishing.state === 'charge')) return null;
       const [dx, dy] = DIRV[player.dir], sx = player.x, sy = player.y - 4;
@@ -335,7 +336,7 @@
       if (!spot) { stopFishing(); return; }
       worms--; renderSteps();
       const span = spot.dist - spot.first, depth = span < 50 ? 0 : span < 120 ? 1 : 2;
-      Object.assign(f, { state: 'cast', t: 0, bx: spot.x, by: spot.y, depth, wait: (2.5 + Math.random() * 4.5) * env.biteMul(), nib: 0, nextNib: 1 + Math.random() * 1.5 });
+      Object.assign(f, { state: 'cast', t: 0, len: spot.dist, bx: spot.x, by: spot.y, depth, wait: (2.5 + Math.random() * 4.5) * env.biteMul(), nib: 0, nextNib: 1 + Math.random() * 1.5 });
       audio.sfx('cast'); updatePrompt();
     }
     function stopFishing(msg) { fishing = null; if (msg) toast(msg); updatePrompt(); }
@@ -378,7 +379,9 @@
         const tk = Math.max(0.06, 1 - (g.prog - 0.12) / 0.88 * 0.94) + (pulling ? 0.1 : 0);
         g.k += (tk - g.k) * Math.min(1, dt * (pulling ? 3 : 6));
         if (pulling && reeling) g.tension += dt / (2.7 - 0.6 * st); else g.tension = Math.max(0, g.tension - 1.6 * dt);
-        if (!pulling && reeling) g.prog += 0.34 * (1.1 - 0.4 * st) * dt;
+        // reel time goes with the length of line out: a long cast takes longer to bring in than a short one
+        const line = Math.max(0.4, Math.min(2, f.len / REEL_REF));
+        if (!pulling && reeling) g.prog += 0.34 * (1.1 - 0.4 * st) / line * dt;
         else if (pulling && !reeling) g.prog = Math.max(0.03, g.prog - 0.05 * dt);
         g.tick -= dt;
         if (reeling && g.tick <= 0) { if (pulling) { audio.sfx('strain', g.tension); g.tick = 0.3 - 0.2 * Math.min(1, g.tension); } else { audio.sfx('reel'); g.tick = 0.1; } }

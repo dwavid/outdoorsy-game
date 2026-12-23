@@ -44,7 +44,7 @@ All three characters can forage the berries and mushrooms growing around the mea
 Press **H** (not while you're chopping, fishing, etc.) to switch to hunting mode. The view changes to a fixed first-person look across the meadow, and animals wander past from the left and right.
 
 - **Aim** with the mouse or the arrow keys / WASD (hold **Shift** for slow, steady aim). **E**, Space or a click shoots. **Q** (or **1** / **2**) switches weapon. **J** opens your hunting log. **H** or **Esc** leaves.
-- **Bow and arrow** works on every animal, but it is slow to ready and the arrow takes a moment to fly, so lead moving targets. **Slingshot** is quick but only works on small critters (rabbit, squirrel, chipmunk, grouse). Hit a deer, bear, elk or moose with it and the game asks, "Are you trying to get killed?!" while the animal bolts.
+- **Bow and arrow** works on every animal, but it is slow to ready and the arrow takes a moment to fly (longer the farther away the animal is), so lead moving targets. **Slingshot** is quick but only works on small critters (rabbit, squirrel, chipmunk, grouse). Hit a deer, bear, elk or moose with it and the game asks, "Are you trying to get killed?!" while the animal bolts.
 - The **baby** can only use the slingshot; Dad and the kid can use either.
 - Animals are infrequent and move at different speeds (grouse fly fast, moose plod). The rarer the animal, the less often it appears: rabbits, squirrels and chipmunks are common, then grouse and deer, and bears, elk, moose and a legendary white stag are very rare. Time of day matters (deer and elk like dawn and dusk, bears come out at night).
 
@@ -61,7 +61,7 @@ You arrive at a trailhead with a tent in your pack and no camp set up. The day's
 
 **Fishing:** you need worms for bait; each cast uses one. Stand at the water's edge facing the pond and hold **E** to wind up a cast and release to throw it.
 The farther you cast, the deeper the water, and deeper water holds bigger fish (bass, catfish, a rare golden trout). When the bobber dips and a **!** pops up,
-press **E** to hook the fish, then hold **E** to reel it in. When the fish pulls hard (a red **!**, a red line, a warning sound and the strain bar flashing),
+press **E** to hook the fish, then hold **E** to reel it in (the longer the cast, the longer it takes). When the fish pulls hard (a red **!**, a red line, a warning sound and the strain bar flashing),
 let go of **E**: keep reeling through a hard pull for more than 2-3 seconds and the line snaps. Bigger and rarer fish pull harder and more often.
 Walking away or **Esc** reels the line in. Press **J** for your fishing journal (counts and personal-best weights, saved in the browser).
 

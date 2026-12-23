@@ -12,6 +12,11 @@
   const SAVE_KEY = 'outdoorsy-hunting';
   const HORIZON = 116;                                     // where the meadow meets the tree line
 
+  // the meadow in depth: d = 0 at the tree line, 1 right in front of you. Sprites are drawn at scaleAt(d), so distance goes as 1 / scale.
+  const FAR_Y = 128, NEAR_Y = 240, FAR_S = 0.5, NEAR_S = 1.2;
+  const scaleAt = d => lerp(FAR_S, NEAR_S, d);
+  const AIM_SLOW = 170, AIM_FAST = 560, AIM_RAMP = 0.35;   // keyboard crosshair: px/s, and seconds of holding to reach full speed
+
   // ---------------------------------------------------------------- the animals
   // size: 'small' critters can be taken with a slingshot, 'large' ones cannot. w = how often it comes by (bigger = more common),
   // speed = px/s range, hit = [half width, height] of its body in sprite pixels. twi/night/day tweak w by time of day.
@@ -41,6 +46,7 @@
       sprite: () => 'stag', frame: a => fourLegs(a) },
   ];
   const BY_ID = {}; SPECIES.forEach(s => { BY_ID[s.id] = s; s.rare = s.w <= 5; });
+  // fly = seconds to reach the tree line; nearer targets are reached proportionally sooner
   const WEAPONS = {
     bow: { id: 'bow', n: 'Bow and arrow', cool: 1.1, fly: 0.34, sway: 2.2 },
     sling: { id: 'sling', n: 'Slingshot', cool: 0.6, fly: 0.17, sway: 1.2 },
@@ -50,7 +56,7 @@
     const { ctx, env, audio, VIEW_W: W, VIEW_H: H, toast, onChange } = o;
     const h = { active: false };
     let who = 'dad', weapon = WEAPONS.bow, t = 0, cool = 0, spawnT = 3, shake = 0, redFlash = 0, bagged = 0, fade = 0;
-    let cx = W / 2, cy = 150, ax = cx, ay = cy, mouseT = 0;
+    let cx = W / 2, cy = 150, ax = cx, ay = cy, mouseT = 0, aimHeld = 0, aimDir = [0, 0];
     let animals = [], shots = [], parts = [], log = {};
     try { log = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) { log = {}; }
     const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(log)); } catch (e) { /* private mode */ } };
@@ -111,8 +117,8 @@
     }
     function spawn(sp) {
       sp = sp || pickSpecies();
-      const dir = Math.random() < 0.5 ? 1 : -1, d = sp.size === 'small' ? rnd(0.3, 1) : rnd(0.02, 0.95), s = lerp(0.5, 1.2, d);
-      const a = { sp, dir, d, s, y: lerp(128, 240, d), x: dir > 0 ? -45 * s : W + 45 * s, alt: sp.gait === 'fly' ? rnd(26, 70) * s : 0, v: rnd(sp.speed[0], sp.speed[1]) * (0.6 + 0.4 * s),
+      const dir = Math.random() < 0.5 ? 1 : -1, d = sp.size === 'small' ? rnd(0.3, 1) : rnd(0.02, 0.95), s = scaleAt(d);
+      const a = { sp, dir, d, s, y: lerp(FAR_Y, NEAR_Y, d), x: dir > 0 ? -45 * s : W + 45 * s, alt: sp.gait === 'fly' ? rnd(26, 70) * s : 0, v: rnd(sp.speed[0], sp.speed[1]) * (0.6 + 0.4 * s),
         st: 'walk', wt: Math.random() * 6, sw: 0, hopT: Math.random(), pauseT: 0, look: false, buck: sp.variant ? sp.variant() : false, dying: 0 };
       animals.push(a); return a;
     }
@@ -139,18 +145,32 @@
 
     // ---------------------------------------------------------------- shooting
     function hitBox(a) { const s = a.s, b = a.sp.hit, base = a.y - a.alt - (a.hop || 0) - (a.bob || 0); return { l: a.x - (b[0] + 3) * s, r: a.x + (b[0] + 3) * s, t: base - (b[1] + 3) * s, b: base + 3 * s }; }
+    const flyTime = (fly, scale) => fly * FAR_S / scale;   // same speed for every shot, so time goes with distance
+    const inBox = (a, x, y) => { const b = hitBox(a); return x >= b.l && x <= b.r && y >= b.t && y <= b.b; };
     function fire() {
       if (!h.active || cool > 0 || fade > 0.5) return;
       cool = weapon.cool; audio.sfx(weapon.id === 'bow' ? 'twang' : 'sling');
-      shots.push({ x0: W * 0.74 + (ax - W * 0.74) * 0.25, y0: H - 14, x1: ax, y1: ay, t: 0, dur: weapon.fly, w: weapon.id });
+      // with nothing in the way, the shot comes down on the patch of ground under the crosshair (or at the tree line)
+      const groundS = scaleAt(clamp((ay - FAR_Y) / (NEAR_Y - FAR_Y), 0, 1)), dur = flyTime(weapon.fly, groundS);
+      // for the picture only: if it looks like it will meet an animal on the way, fly to the crosshair in that time
+      let vis = dur;
+      for (const a of animals) {
+        const T = flyTime(weapon.fly, a.s);
+        if (a.st !== 'dead' && T < vis && inBox(a, ax - (a.pauseT > 0 ? 0 : a.dir * a.v * T), ay)) vis = T;
+      }
+      shots.push({ x0: W * 0.74 + (ax - W * 0.74) * 0.25, y0: H - 14, x1: ax, y1: ay, t: 0, dur, vis, fly: weapon.fly, end: lerp(0.45, 0.8, (groundS - FAR_S) / (NEAR_S - FAR_S)), w: weapon.id });
       onChange();
     }
-    function land(s) {
-      let hit = null, best = 1e9;
+    // the first animal the shot runs into during this step: each is tested at the moment the shot gets as far as it is
+    function struck(s, from) {
+      let hit = null, first = Infinity;
       for (const a of animals) {
-        if (a.st === 'dead') continue; const b = hitBox(a);
-        if (s.x1 >= b.l && s.x1 <= b.r && s.y1 >= b.t && s.y1 <= b.b) { const d = Math.abs(s.x1 - a.x) + Math.abs(a.y - s.y1) * 0.3; if (d < best) { best = d; hit = a; } }
+        if (a.st === 'dead') continue; const T = flyTime(s.fly, a.s);
+        if (T > from && T <= s.t && T <= s.dur + 0.001 && T < first && inBox(a, s.x1, s.y1)) { first = T; hit = a; }
       }
+      return hit;
+    }
+    function land(s, hit) {
       if (!hit) {                                           // a miss: dirt flies and anything nearby bolts
         audio.sfx('thunk'); for (let i = 0; i < 6; i++) parts.push({ x: s.x1, y: s.y1, vx: rnd(-30, 30), vy: rnd(-60, -15), life: 0.45, c: i % 2 ? '#6b4a2e' : '#4d8a3e' });
         if (s.w === 'bow') parts.push({ arrow: true, x: s.x1, y: s.y1, life: 4 });
@@ -170,7 +190,11 @@
       onChange();
     }
     function updateShots(dt) {
-      for (const s of shots) { s.t += dt; if (s.t >= s.dur && !s.done) { s.done = true; land(s); } }
+      for (const s of shots) {
+        const from = s.t; s.t += dt;
+        const hit = struck(s, from);
+        if (hit || s.t >= s.dur) { s.done = true; land(s, hit); }
+      }
       shots = shots.filter(s => !s.done);
       for (const p of parts) { p.life -= dt; if (!p.arrow) { p.vy += 240 * dt; p.x += p.vx * dt; p.y += p.vy * dt; } }
       parts = parts.filter(p => p.life > 0).slice(-60);
@@ -211,8 +235,10 @@
 
     h.update = function (dt, held) {
       t += dt; cool = Math.max(0, cool - dt); fade = Math.max(0, fade - dt * 2.5); shake = Math.max(0, shake - dt); redFlash = Math.max(0, redFlash - dt);
-      const slow = held.has('run') ? 0.4 : 1, sp = 150 * slow * dt;
       const kx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0), ky = (held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0);
+      // a tap moves finely; holding a direction speeds up enough to get out ahead of a running animal. Shift stays slow.
+      aimHeld = (!kx && !ky) || kx * aimDir[0] < 0 || ky * aimDir[1] < 0 ? 0 : aimHeld + dt; aimDir = [kx, ky];
+      const sp = (held.has('run') ? 60 : lerp(AIM_SLOW, AIM_FAST, Math.min(1, aimHeld / AIM_RAMP))) * dt;
       if (kx || ky) { cx = clamp(cx + kx * sp, 0, W); cy = clamp(cy + ky * sp, 0, H); }
       mouseT = Math.max(0, mouseT - dt);
       const A = held.has('run') ? 0 : weapon.sway;                           // hold Shift to steady your aim
@@ -260,7 +286,7 @@
     }
     function drawShots() {
       for (const s of shots) {
-        const u = clamp(s.t / s.dur, 0, 1), x = lerp(s.x0, s.x1, u), y = lerp(s.y0, s.y1, u) - Math.sin(u * Math.PI) * (s.w === 'bow' ? 6 : 12), k = lerp(1, 0.45, u);
+        const u = clamp(s.t / s.vis, 0, 1), x = lerp(s.x0, s.x1, u), y = lerp(s.y0, s.y1, u) - Math.sin(u * Math.PI) * (s.w === 'bow' ? 6 : 12), k = lerp(1, s.end, u);
         if (s.w === 'bow') {
           const dx = s.x1 - s.x0, dy = s.y1 - s.y0, L = Math.hypot(dx, dy) || 1, len = 14 * k;
           ctx.strokeStyle = '#d9c8a0'; ctx.lineWidth = Math.max(1, 2 * k); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx / L * len, y - dy / L * len); ctx.stroke();
