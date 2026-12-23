@@ -22,7 +22,7 @@ Press **Tab** (or **C**) to cycle through the grownup, the baby toddler and the 
 - **10 PM to 6 AM:** asleep in the tent. Switch to a sleeper and they wake up and come out.
 
 
-The toddler is slower (hold Shift to toddle faster), wears a diaper and carries a small butterfly net. He squints and laughs when he is after butterflies (in the meadow or swinging the net). His goals:
+The toddler is slower (hold Shift to toddle faster), and wears a diaper. His small butterfly net only comes out when he is in the butterfly meadow while the butterflies are up, and that is when he squints and laughs. His goals:
 
 1. **Find the flower meadow.** It's a big open field full of flowers, a little west of the trailhead (follow the trail west from the first bend).
 2. **Catch 5 butterflies.** Press **E** to swing the net. Butterflies flutter and rest on the flowers, and dart away if you run up on them, so sneak up. They sleep at night and hide from the rain.

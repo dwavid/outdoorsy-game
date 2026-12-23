@@ -246,6 +246,8 @@
       const L = Math.hypot(tx - hx, ty - hy) || 1;
       return { hx, hy, tx, ty, cx: tx + (tx - hx) / L * 3, cy: ty + (ty - hy) / L * 3 };
     }
+    // he only has the net while he is catching butterflies: in their meadow while they are up (or to finish a swing)
+    const netOut = (wx, wy) => butterflies.awake && butterflies.inMeadow(wx, wy, 1.05);
     function drawNet(wx, wy, dir, t) {
       const n = netPose(wx, wy, dir, t), X = v => Math.round(v - cam.x), Y = v => Math.round(v - cam.y);
       pline(X(n.hx), Y(n.hy) + 1, X(n.tx), Y(n.ty) + 1, '#6b4a2a'); pline(X(n.hx), Y(n.hy), X(n.tx), Y(n.ty), '#cfa264');
@@ -255,11 +257,12 @@
     }
     function drawBaby(px, py, dir, frame, sw, rec) {
       const wx = rec ? rec.x : player.x, wy = rec ? rec.y : player.y, t = sw ? sw.t : null;
-      if (dir === 'up') drawNet(wx, wy, dir, t);                                  // facing away: the net is behind him
-      // after butterflies (in their meadow, or mid-swing) he gets his laughing face: rows 4-7 of the sheet
-      const chasing = !rec && (!!sw || butterflies.inMeadow(wx, wy, 1.05));
+      const net = !!sw || netOut(wx, wy);
+      if (net && dir === 'up') drawNet(wx, wy, dir, t);                           // facing away: the net is behind him
+      // after butterflies he gets his laughing face: rows 4-7 of the sheet
+      const chasing = !rec && net;
       ctx.drawImage(babyImg, frame * BW, (ROW[dir] + (chasing ? 4 : 0)) * BH, BW, BH, px - BW / 2, py - BFOOT, BW, BH);
-      if (dir !== 'up') drawNet(wx, wy, dir, t);
+      if (net && dir !== 'up') drawNet(wx, wy, dir, t);
     }
 
     // ---------------------------------------------------------- fishing
@@ -779,7 +782,7 @@
       const bend = Math.max(0, Math.min(1, t / 0.35, (PUKE_SECS - t) / 0.35)), heaving = t >= PUKE_FROM && t < PUKE_TO;
       const lean = Math.round(g.lean * bend), drop = Math.round(g.drop * bend) + (heaving && Math.floor(t * 7) % 2 ? 1 : 0);
       const x0 = px - g.w / 2, y0 = py - g.foot, sy = ROW[player.dir] * g.h;
-      if (isBaby()) drawNet(player.x, player.y, side < 0 ? 'right' : 'left', null);         // the net is held back, out of the way
+      if (isBaby() && netOut(player.x, player.y)) drawNet(player.x, player.y, side < 0 ? 'right' : 'left', null);         // the net is held back, out of the way
       const slice = (from, rows, dx, dy) => ctx.drawImage(g.img, 0, sy + from, g.w, rows, x0 + dx, y0 + from + dy, g.w, rows);
       slice(g.hip, g.h - g.hip, 0, 0);                                                   // legs
       for (let r = g.hip - 1; r >= g.neck; r--) { const k = (g.hip - r) / (g.hip - g.neck); slice(r, 1, side * Math.round(lean * k), Math.round(drop * k)); }
@@ -875,7 +878,7 @@
     }
     // the baby: press E to swing the net
     function babyInteract() {
-      if (swing) return;
+      if (swing || !netOut(player.x, player.y)) return;
       swing = { t: 0 }; audio.sfx('swish'); updatePrompt();
     }
     function onCatch(hit) {
@@ -907,7 +910,7 @@
     function babyPrompt() {
       if (swapFx || swing) return '';
       const here = butterflies.inMeadow(player.x, player.y, 1.05);
-      if (babyGoalMet) return '<kbd>E</kbd> Swing the net &nbsp;·&nbsp; <kbd>Tab</kbd> Switch character';
+      if (babyGoalMet && here && butterflies.awake) return '<kbd>E</kbd> Swing the net &nbsp;·&nbsp; <kbd>Tab</kbd> Switch character';
       if (here && !butterflies.awake) return env.rain >= 0.5 ? 'The butterflies are hiding from the rain' : 'The butterflies are asleep. Come back in the daytime';
       if (here) return `<kbd>E</kbd> Swing the net at a butterfly (${butterflyCount}/${BUTTERFLY_GOAL})`;
       return meadowFound ? 'Back to the flower meadow to catch butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Switch' : 'Find a meadow full of flowers and butterflies &nbsp;·&nbsp; <kbd>Tab</kbd> Switch';
