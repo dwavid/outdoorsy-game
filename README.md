@@ -75,6 +75,8 @@ Walking away or **Esc** reels the line in. Press **J** for your fishing journal 
 so set up camp before dark. Weather drifts between clear, cloudy, a light drizzle and rain (heavier weather brings darker skies), and may have changed by the time you wake in the tent. Trout bite best at dawn and dusk, catfish come out at night,
 and rain makes fish bite sooner but damp wood makes the fire slower to light.
 
+**Baby fishing:** the toddler digs up his own worms (all three characters share them) and fishes with a stick, a bit of line and a hook. He can only reach the shallows, and only catches bluegill.
+
 **Cooking:** once the campfire is lit, stand next to it with a fish and press **E** to cook it on a stick and eat it. Fish are cooked in the order you caught them.
 
 **Wildlife:** birds, squirrels, frogs and deer wander the meadow and flee if you get close. At night a raccoon may visit camp for your fish: walk up to scare it off.

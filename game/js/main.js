@@ -220,8 +220,8 @@
     function drawPlayer() {
       const px = Math.round(player.x) - cam.x, py = Math.round(player.y) - cam.y;
       if (task && task.puke) { drawPuking(px, py); return; }
-      if (isBaby()) { drawBaby(px, py, player.dir, player.frame, swing); return; }
       if (fishing) { drawFishing(px, py); return; }
+      if (isBaby()) { drawBaby(px, py, player.dir, player.frame, swing); return; }
       if (isKid()) { ctx.drawImage(kidImg, player.frame * KW, ROW[player.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH); return; }
       if (task && task.chop) {
         ctx.drawImage(chopImg, chopFrame(task) * CW, ROW[player.dir] * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
@@ -310,7 +310,7 @@
     }
     // where a cast would land: the first water ahead of him (power 0 = min distance), out to CAST_REACH px further
     // at full power; the line stops at the far shore if the pond is smaller than that
-    const CAST_REACH = 200, CHARGE_TIME = 1.1;
+    const BABY_REACH = 30, CAST_REACH = 200, CHARGE_TIME = 1.1;
     const REEL_REF = 110;                                   // px of line: a cast this long reels in at the base speed
     function waterSpot(power = 0) {
       if ((task || fishing) && !(fishing && fishing.state === 'charge')) return null;
@@ -318,7 +318,8 @@
       const isWater = d => world.at(Math.floor((sx + dx * d) / T), Math.floor((sy + dy * d) / T)) === 1;
       for (let d = 10; d <= 40; d += 3) {
         if (!isWater(d)) continue;
-        const reach = d + 12 + power * CAST_REACH;
+        // the toddler's stick only ever gets the hook into the shallows
+        const reach = isBaby() ? d + 12 + power * BABY_REACH : d + 12 + power * CAST_REACH;
         let far = d;
         for (let e = d + 3; e <= reach; e += 3) { if (!isWater(e)) break; far = e; }
         return { x: Math.round(sx + dx * far), y: Math.round(sy + dy * far), dist: far, first: d };
@@ -359,7 +360,8 @@
     function fishAction() {
       const f = fishing;
       if (f.state === 'bite') {
-        const sp = pickFish(f.depth); f.sp = sp; f.catch = sp.n;
+        const sp = isBaby() ? FISH.find(s => s.n === 'Bluegill') : pickFish(f.depth);   // bluegill are all he can catch
+        f.sp = sp; f.catch = sp.n;
         f.lb = Math.round((sp.lb[0] + (sp.lb[1] - sp.lb[0]) * Math.pow(Math.random(), 1.5)) * 10) / 10;
         const wf = (f.lb - sp.lb[0]) / (sp.lb[1] - sp.lb[0]);
         f.str = Math.min(1, 0.65 * sp.d + 0.35 * wf);                           // bigger and rarer fish are stronger
@@ -412,6 +414,12 @@
       down:  [[[33, 30], [36, 12]], [[31, 37], [37, 52]], [[32, 33], [38, 19]]],
       up:    [[[33, 30], [34, 12]], [[31, 37], [35, 23]], [[32, 33], [35, 15]]],
     };
+    // the toddler's stick, from his feet: [hand, tip] per pose, as above
+    const STICK = {
+      right: [[[3, -7], [-9, -24]], [[5, -6], [24, -15]], [[3, -7], [17, -24]]],
+      down:  [[[5, -7], [8, -26]], [[5, -5], [9, 9]], [[5, -6], [10, -21]]],
+      up:    [[[5, -7], [6, -26]], [[5, -8], [8, -26]], [[5, -8], [7, -29]]],
+    };
     const dot = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
     function pline(x0, y0, x1, y1, c, sag) {                   // pixel line, optionally drooping in the middle
       const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
@@ -431,7 +439,7 @@
       dot(x0, y0, Math.round(w * f.power), 4, f.power >= 1 ? '#e0a23a' : '#8fc46a');
     }
     function drawFightBars(f, px, py) {                                        // top bar: line reeled in; lower bar: strain on the line
-      const g = f.fight, w = 48, x0 = px - w / 2, y0 = py - 64, hard = g.mode === 'pull', warn = g.mode !== 'calm';
+      const g = f.fight, w = 48, x0 = px - w / 2, y0 = py - (isBaby() ? 40 : 64), hard = g.mode === 'pull', warn = g.mode !== 'calm';
       dot(x0 - 1, y0 - 1, w + 2, 6, '#2a1d12'); dot(x0, y0, w, 4, '#35505a');
       dot(x0, y0, Math.round(w * Math.min(1, g.prog)), 4, g.prog > 0.66 ? '#9be06a' : '#8fc46a');
       if (warn || g.tension > 0.02) {
@@ -444,18 +452,26 @@
       const f = fishing, d = player.dir;
       const pose = f.state === 'reel' ? 2 : (f.state === 'charge' || (f.state === 'cast' && f.t < 0.3)) ? 0 : 1;
       const mirror = d === 'left', key = mirror ? 'right' : d;
-      const [hnd, tip] = ROD[key][pose];
-      const kid = isKid();
-      const X = x => px - 24 + (mirror ? 48 - x : x), Y = y => py - 52 + y + (kid ? 9 : 0);   // the kid is shorter, so his hands are lower
+      const kid = isKid(), baby = isBaby();
+      const [hnd, tip] = (baby ? STICK : ROD)[key][pose];
+      // rod positions are in the fishing frames; the toddler's are measured from his feet
+      const X = x => baby ? px + (mirror ? -x : x) : px - 24 + (mirror ? 48 - x : x), Y = y => baby ? py + y : py - 52 + y + (kid ? 9 : 0);   // the kid is shorter, so his hands are lower
       let tx = X(tip[0]), ty = Y(tip[1]);
       const biting = f.state === 'bite' || f.state === 'fight';
       const strain = f.state === 'fight' && f.fight.mode !== 'calm';
       if (biting) ty += ((Math.floor(time * (strain ? 34 : 20)) % 2) * 2 - 1) * (strain ? 2 : 1);       // rod tip shakes
       const hx = X(hnd[0]), hy = Y(hnd[1]);
-      const rod = () => { pline(hx, hy + 1, tx, ty + 1, '#6b4a2a'); pline(hx, hy, tx, ty, '#cfa264'); };
+      const rod = () => {
+        if (!baby) { pline(hx, hy + 1, tx, ty + 1, '#6b4a2a'); pline(hx, hy, tx, ty, '#cfa264'); return; }
+        const kx = Math.round((hx + tx) / 2), ky = Math.round((hy + ty) / 2) - 1;       // a knobbly stick, with a twig
+        pline(hx, hy + 1, kx, ky + 1, '#4a3018'); pline(kx, ky + 1, tx, ty + 1, '#4a3018');
+        pline(hx, hy, kx, ky, '#8a6338'); pline(kx, ky, tx, ty, '#8a6338'); pline(kx, ky, kx + (tx < hx ? -1 : 1), ky - 3, '#8a6338');
+        dot(tx - 1, ty, 2, 2, '#efe9da');                                              // the string, knotted on
+      };
       if (d === 'up') rod();                                                   // facing away: the rod is out in front of him, behind his body
       const row = ROW[d], col = pose;
-      if (kid) ctx.drawImage(kidImg, 0, ROW[d] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH);
+      if (baby) ctx.drawImage(babyImg, 0, ROW[d] * BH, BW, BH, px - BW / 2, py - BFOOT, BW, BH);
+      else if (kid) ctx.drawImage(kidImg, 0, ROW[d] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH);
       else ctx.drawImage(fishImg, col * CW, row * CH, CW, CH, px - CW / 2, py - CFOOT, CW, CH);
       if (d !== 'up') rod();
       if (kid && d !== 'up') dot(hx - 1, hy - 1, 2, 2, '#f6c9a2');
@@ -482,12 +498,14 @@
       if (f.state === 'reel' && f.t > 0.4) {                                    // the catch, dangling on the line
         const c = window.CATCH_META[f.catch];
         ctx.drawImage(catchImg, c.x, 0, c.w, c.h, Math.round(bx - c.w / 2), Math.round(by) - 1, c.w, c.h);
+      } else if (baby) {                                                        // no bobber: just a little hook at the water
+        if (!biting) { dot(bx, by - 1 + bob, 1, 4, '#c9d0d6'); dot(bx - 2, by + 2 + bob, 2, 1, '#c9d0d6'); dot(bx - 2, by + 1 + bob, 1, 1, '#c9d0d6'); }
       } else {
         dot(bx - 1, by - 2 + bob, 3, 2, '#d8402e'); if (!biting) dot(bx - 1, by + bob, 3, 1, '#f2efe6');   // bobber (dunked on a bite)
       }
       if (f.state === 'fight') drawFightBars(f, px, py);
       if (f.state === 'bite' || (strain && Math.floor(time * 8) % 2 === 0)) {  // "!" bubble: press E now, or (red) the fish is pulling: let go
-        const bxx = px - 4, byy = f.state === 'bite' ? py - 66 : py - 82, red = f.state === 'fight';
+        const bxx = px - 4, byy = (f.state === 'bite' ? py - 66 : py - 82) + (baby ? 26 : 0), red = f.state === 'fight';
         dot(bxx - 1, byy - 1, 9, 12, '#2a1d12'); dot(bxx, byy, 7, 10, red ? '#ff6a52' : '#fff4cf'); dot(bxx + 3, byy + 1, 1, 5, red ? '#fff' : '#c0392b'); dot(bxx + 3, byy + 7, 1, 1, red ? '#fff' : '#c0392b');
       }
     }
@@ -675,7 +693,7 @@
     const waterNear = (tx, ty, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (world.at(tx + dx, ty + dy) === 1) return true; return false; };
     function digSpot() { const [dx, dy] = DIRV[player.dir]; return { x: Math.round(player.x + dx * 14), y: Math.round(player.y - 4 + dy * 14) }; }
     function digState() {                                         // 'ok', 'dug' (already dug here), or '' (not possible)
-      if (task || fishing || (!campUp() && !isKid())) return '';
+      if (task || fishing || (!campUp() && isDad())) return '';
       const sp = digSpot(); if (world.at(Math.floor(sp.x / T), Math.floor(sp.y / T)) !== 0) return '';
       return dug.some(d => Math.hypot(d.x - sp.x, d.y - sp.y) < 20) ? 'dug' : 'ok';
     }
@@ -932,19 +950,22 @@
       const A = [];
       const patch = !task && !fishing && !swing && (isBaby() || phase !== 'confirm') && foraging.near(player.x, player.y - 4);
       if (patch) A.push(...forageActions(patch));
-      if (isBaby()) return A;
+      if (isBaby()) { waterActions(A); return A; }
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
       if (isDad() && phase === 'done' && nearPit() && creel.length) A.push({ id: 'cook', html: `Cook the ${creel[0].toLowerCase()} over the fire`, run: cookFish });
       if (isDad() && phase === 'done' && nearPit()) A.push({ id: 'douse', html: 'Put out the fire', run: douseFire });
       if (isDad() && nearPile() && wood > 0) A.push({ id: 'stack', html: pile >= PILE_MAX ? 'The firewood pile is full' : `Stack firewood (carrying ${wood})`, run: () => { if (pile >= PILE_MAX) toast('The firewood pile is full.', 2200); else stackWood(); } });
       if (isDad() && chopTarget()) A.push({ id: 'chop', html: 'Chop for firewood', run: () => { const t = chopTarget(); if (t) chop(t); } });
-      if (phase !== 'confirm' && waterSpot()) A.push({ id: 'fish', html: worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground', run: startCharge, raw: true });
+      waterActions(A);
+      if ((isDad() || isKid()) && campUp() && nearTent() && !fishing) A.push({ id: 'sleep', html: env.hour >= 6 ? 'Sleep in the tent until morning' : 'Sleep in the tent until 6:00 AM', run: sleepInTent });
+      return A;
+    }
+    function waterActions(A) {                               // fishing and digging for bait: all three can do both
+      if ((isBaby() || phase !== 'confirm') && waterSpot()) A.push({ id: 'fish', html: worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground', run: startCharge, raw: true });
       const ds = digState();
       if (ds === 'ok') A.push({ id: 'dig', html: 'Dig for worms' + (waterNear(Math.floor(digSpot().x / T), Math.floor(digSpot().y / T), 8) ? '' : ' (softer ground near water is better)'), run: dig });
       else if (ds === 'dug') A.push({ id: 'dug', html: 'Already dug here. Try fresh ground', run: () => toast('You already dug here. Try some fresh ground.', 2200) });
-      if ((isDad() || isKid()) && campUp() && nearTent() && !fishing) A.push({ id: 'sleep', html: env.hour >= 6 ? 'Sleep in the tent until morning' : 'Sleep in the tent until 6:00 AM', run: sleepInTent });
-      return A;
     }
     function selectedAction(A) { return A.find(x => x.id === selAction) || A[0]; }
     function cycleAction() {
@@ -956,8 +977,8 @@
     function interact() {
       if (swapFx) return;
       if (task) return;
-      if (isBaby()) { const B = getActions(); if (B.length) selectedAction(B).run(); else babyInteract(); return; }
       if (fishing) { fishAction(); return; }
+      if (isBaby()) { const B = getActions(); if (B.length) selectedAction(B).run(); else babyInteract(); return; }
       const A = getActions();
       if (A.length) { selectedAction(A).run(); return; }
       if (!isDad()) return;
@@ -985,7 +1006,7 @@
       const p = $('prompt'); let html = '';
       if (hunting.active) html = hunting.promptHtml();
       else if (task) html = '';
-      else if (isBaby() && !getActions().length) html = babyPrompt();
+      else if (isBaby() && !fishing && !getActions().length) html = babyPrompt();
       else if (isKid() && !fishing && !getActions().length) html = '<kbd>Tab</kbd> Switch character';
       else if (!fishing && getActions().length) { const A = getActions(), sel = selectedAction(A); html = (sel.raw ? '' : '<kbd>E</kbd> ') + sel.html + (A.length > 1 ? ` &nbsp;·&nbsp; <kbd>Q</kbd> ` + (/^(study|eat)\d/.test(sel.id) ? `Switch to: ${A[(A.indexOf(sel) + 1) % A.length].html}` : `Switch (${A.indexOf(sel) + 1}/${A.length})`) : ''); }
       else if (fishing && fishing.state === 'charge') html = 'Release <kbd>E</kbd> to cast &nbsp;·&nbsp; farther = deeper water';

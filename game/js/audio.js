@@ -48,6 +48,7 @@
 
   const SFX = {
     splash() { burst(0.28, 'bandpass', 1300, 0.32, 0, 0.7); burst(0.12, 'highpass', 3200, 0.14, 0.02); },
+    skip() { burst(0.035, 'bandpass', 3400, 0.11, 0, 1.4); burst(0.05, 'highpass', 5000, 0.035, 0.008); },
     plop() { tone(520, 170, 0.13, 'sine', 0.3); },
     cast() { burst(0.28, 'bandpass', 2200, 0.16, 0, 1.2); },
     nibble() { tone(620, 420, 0.05, 'sine', 0.1); },

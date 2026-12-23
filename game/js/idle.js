@@ -279,7 +279,7 @@
         s.x += s.vx * dt; s.y += s.vy * dt; s.h += s.vh * dt; s.vh -= 190 * dt;
         if (s.h <= 0) {
           if (!wetAt(s.x, s.y)) { s.done = true; continue; }
-          splash(s.x, s.y, 5); if (onScreen(s.x, s.y)) audio.sfx('plop');
+          splash(s.x, s.y, 5); if (onScreen(s.x, s.y)) audio.sfx('skip');
           if (s.skips-- <= 0) s.done = true; else { s.h = 0; s.vh = 26 + s.skips * 4; s.vx *= 0.85; s.vy *= 0.85; }
         }
       }
