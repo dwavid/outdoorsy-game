@@ -15,7 +15,13 @@ Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact. When
 
 ## Playing the baby
 
-Press **Tab** (or **C**) to cycle through the grownup, the baby toddler and the 9-year-old kid (not while you're in the middle of chopping, fishing, etc.). Whoever you aren't playing stays put where you left them.
+Press **Tab** (or **C**) to cycle through the grownup, the baby toddler and the 9-year-old kid (not while you're in the middle of chopping, fishing, etc.). Whoever you aren't playing keeps themselves busy:
+
+- **Daytime:** Dad wanders, skips rocks or relaxes in his camp chair; the kid wanders, skips rocks, swims and jumps off rocks and logs; the toddler wanders, chases frogs into the pond and runs after butterflies (no net).
+- **Dark, before 10 PM:** they sit round the campfire on stumps, poking it with sticks if it's lit.
+- **10 PM to 6 AM:** asleep in the tent. Switch to a sleeper and they wake up and come out.
+
+
 The toddler is slower (hold Shift to toddle faster), wears a diaper and carries a small butterfly net. He squints and laughs when he is after butterflies (in the meadow or swinging the net). His goals:
 
 1. **Find the flower meadow.** It's a big open field full of flowers, a little west of the trailhead (follow the trail west from the first bend).
@@ -86,7 +92,7 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
   - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `kid.png`, `animals.png/js`, `catches.png/js`, `world.js/json`
 - `art/` – the generators for that art (Python + Pillow)
-  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`); their shared shading (`sprite.py`)
+  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`); their sitting poses (`gen_sit.py`, run last); their shared shading (`sprite.py`)
   - `art/animals/gen_animals.py` – all the animals (wildlife and hunting), shaded like the characters
   - `art/fish/gen_catches.py` – what you pull out of the pond: each fish species and the old boot
   - `art/tiles/gen_tiles.py` – ground tiles (grass, dirt, animated water, auto-tiled edges) and objects (trees, bushes, rocks, campfire…)
@@ -98,6 +104,7 @@ pip install pillow
 python3 art/character/gen2.py art/character && cp art/character/walk_sheet_1x.png game/assets/player.png
 python3 art/character/gen_baby.py art/character/baby_sheet_1x.png && cp art/character/baby_sheet_1x.png game/assets/baby.png
 python3 art/character/gen_kid.py art/character/kid_sheet_1x.png && cp art/character/kid_sheet_1x.png game/assets/kid.png
+python3 art/character/gen_sit.py
 python3 art/tiles/gen_tiles.py
 ```
 

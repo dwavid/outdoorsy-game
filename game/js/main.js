@@ -171,11 +171,12 @@
         dot(x - 4, y - 1, 9, 3, '#5a3f27'); dot(x - 3, y - 2, 7, 1, '#6b4a2e'); dot(x - 2, y, 5, 1, '#46301e'); dot(x + 4, y - 3, 2, 1, '#6b4a2e');
       }
       drawPuddles();
+      idle.drawWater();
       // depth sort: everything standing on the ground is ordered by where its feet are
       const list = [];
       for (const o of world.objects) if (o.x > l && o.x < r && o.y > t && o.y < b) list.push(o);
       list.push({ type: '_player', y: player.y });
-      for (const k of ORDER) if (k !== active && chars[k]) list.push({ type: '_other', who: k, y: chars[k].y });
+      for (const d of idle.drawables(active)) list.push(d);
       for (const d of wildlife.drawables(l, r, t, b)) list.push(d);
       if (pilePos) list.push({ type: '_pile', y: pilePos.y });
       for (const it of items) if (!collected.has(it.i) && it.x > l - 8 && it.x < r + 8 && it.y > t && it.y < b + 8) list.push({ type: '_item', it, y: it.y });
@@ -183,7 +184,9 @@
       list.sort((a, c) => a.y - c.y);
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
-        else if (o.type === '_other') drawIdleOther(o.who);
+        else if (o.type === '_other') idle.draw(o.who);
+        else if (o.type === '_chair') idle.drawChair();
+        else if (o.type === '_stump') idle.drawStump(o.who);
         else if (o.type === '_critter') wildlife.draw(o.c);
         else if (o.type === '_pile') drawPile();
         else if (o.type === '_item') drawItem(o.it);
@@ -224,14 +227,6 @@
         return;
       }
       ctx.drawImage(playerImg, player.frame * FW, ROW[player.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
-    }
-
-    // the one you are not controlling just stands where you left them
-    function drawIdleOther(who) {
-      const c = chars[who], px = Math.round(c.x) - cam.x, py = Math.round(c.y) - cam.y;
-      if (who === 'dad') ctx.drawImage(playerImg, 0, ROW[c.dir] * FH, FW, FH, px - FW / 2, py - FOOT_Y, FW, FH);
-      else if (who === 'kid') ctx.drawImage(kidImg, 0, ROW[c.dir] * KH, KW, KH, px - KW / 2, py - KFOOT, KW, KH);
-      else drawBaby(px, py, c.dir, 0, null, c);
     }
 
     // ---------------------------------------------------------- the toddler's butterfly net
@@ -849,11 +844,14 @@
       chars[active] = { x: player.x, y: player.y, dir: player.dir };
       const from = active;
       active = ORDER[(ORDER.indexOf(active) + 1) % ORDER.length];
+      idle.reset(from, 2);                                       // left to their own devices
+      const woke = idle.takeOver(active);
       Object.assign(player, chars[active], { frame: 0, t: 0, moving: false });
       HB = isBaby() ? HB_BABY : isKid() ? HB_KID : HB_DAD;
       held.clear(); cancelCheck(); noted = null;
-      if (isBaby()) {
-        babyIntro = true;
+      if (isBaby()) babyIntro = true;
+      if (woke) toast({ dad: 'Dad yawns and crawls out of the tent.', baby: 'The baby wakes up and toddles out of the tent.', kid: 'The kid wakes up and climbs out of the tent.' }[active], 3200);
+      else if (isBaby()) {
         toast(meadowFound ? 'The baby is up and about. Back to the butterflies!' : 'You are the baby now. Find a meadow full of flowers and butterflies, and catch 5!', 4200);
       } else if (from === 'baby' && babyGoalMet && !babyReturned) { babyReturned = true; toast('Great butterfly catching, little guy!', 3800); }
       else if (isKid()) toast('You are the kid now. Hat on, let\'s go explore!', 3200);
@@ -875,7 +873,7 @@
       renderSteps();
     }
     function updateBaby(dt) {
-      butterflies.update(dt, isBaby() ? player : null);
+      butterflies.update(dt, isBaby() ? player : idle.chaser());
       if (swing) {
         swing.t += dt;
         if (swing.t >= 0.12 && swing.t < 0.42) {
@@ -1041,6 +1039,14 @@
       toast, splash: (x, y) => splash(x, y), food: () => fishCaught, steal: () => { fishCaught = Math.max(0, fishCaught - 1); renderSteps(); updatePrompt(); },
     });
     const butterflies = window.createButterflies({ ctx, cam, world, env, VIEW_W, VIEW_H });
+    // ---------------------------------------------------------- whoever you aren't playing keeps themselves busy
+    const idle = window.createIdle({
+      world, env, ctx, cam, chars, wildlife, butterflies, audio, VIEW_W, VIEW_H,
+      sheets: { dad: { img: playerImg, w: FW, h: FH, foot: FOOT_Y }, kid: { img: kidImg, w: KW, h: KH, foot: KFOOT }, baby: { img: babyImg, w: BW, h: BH, foot: BFOOT } },
+      dust: (x, y) => { for (let i = 0; i < 6; i++) chipsFx.push({ x: x + (Math.random() - 0.5) * 10, y: y - 2, vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, life: 0.3, c: '#c9b48c' }); },
+      spark: (x, y) => chipsFx.push({ x, y, vx: (Math.random() - 0.5) * 30, vy: -60 - Math.random() * 30, life: 0.35, c: '#ffd06a' }),
+    });
+    for (const k of ['baby', 'kid']) idle.reset(k, 6);        // a moment all together before they drift off
 
     // ---------------------------------------------------------- hunting: a fixed first-person view; aim the crosshair at animals passing by
     const hunting = window.createHunting({ ctx, env, audio, VIEW_W, VIEW_H, toast, onChange: () => { renderSteps(); updatePrompt(); } });
@@ -1102,7 +1108,7 @@
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
       acc += dt; while (acc >= STEP) { update(STEP); acc -= STEP; }
       if (swapFx) { swapFx.t += dt; if (!swapFx.swapped && swapFx.t >= 0.2) { swapFx.swapped = true; doSwap(); } if (swapFx.t >= 0.4) swapFx = null; }
-      updateCamp(dt); updateChips(dt); updateCamera(dt, false); env.update(dt); if (hunting.active) hunting.update(dt, held); else wildlife.update(dt); updateAmbience(dt);
+      updateCamp(dt); updateChips(dt); updateCamera(dt, false); env.update(dt); if (hunting.active) hunting.update(dt, held); else wildlife.update(dt, idle.movers()); idle.update(dt, active); updateAmbience(dt);
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       if (hunting.active) hunting.draw(time);
       else { drawWorld(time); drawCooking(); drawGhost(time); drawLighting(time); drawGlow(time); env.drawWeather(); }
@@ -1115,7 +1121,7 @@
     requestAnimationFrame(frame);
 
     renderSteps(); updatePrompt();
-    window.__game = { foraging, hunting, items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
+    window.__game = { foraging, hunting, items, butterflies, switchChar, chars, get active() { return active; }, get butterflyCount() { return butterflyCount; }, env, wildlife, audio, player, world, cam, held, get phase() { return phase; }, get wood() { return wood; }, get pile() { return pile; }, set pile(v) { pile = v; renderSteps(); }, get worms() { return worms; }, set worms(v) { worms = v; renderSteps(); }, idle, get fishing() { return fishing; }, get fishCaught() { return fishCaught; }, set fishCaught(v) { fishCaught = v; renderSteps(); }, get meals() { return meals; }, set wood(v) { wood = v; renderSteps(); }, interact };   // handy for debugging in the console
     document.getElementById('msg').textContent = '';
   }
 })();

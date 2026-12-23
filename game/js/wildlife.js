@@ -8,7 +8,7 @@
   function createWildlife(o) {
     const { ctx, cam, world, player, env, audio, VIEW_W, VIEW_H, T } = o;
     const list = [];
-    let spawnT = 1, flockT = 12, raccoonT = 40, raccoonOut = false;
+    let others = [], spawnT = 1, flockT = 12, raccoonT = 40, raccoonOut = false;
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const HB = { squirrel: [6, 4], frog: [5, 3], bird: [5, 3], deer: [14, 5], raccoon: [10, 4] };
     const free = (c, x, y) => { const h = HB[c.kind]; return !world.blocked(x - h[0] / 2, y - h[1], h[0], h[1]); };
@@ -64,6 +64,8 @@
       }
     }
 
+    function addFrog(x, y, v) { if (free({ kind: 'frog' }, x, y)) add('frog', x, y, { wdir: v, home: { x, y } }); }
+
     // ---- behaviour
     const AI = {
       squirrel(c, dt, dp) {
@@ -75,6 +77,7 @@
         else { c.t -= dt; if (c.t < 0) { const a = Math.random() * 6.283, d = rnd(20, 50); c.tx = c.home.x + Math.cos(a) * d; c.ty = c.home.y + 8 + Math.sin(a) * d * 0.6; c.st = 'run'; c.stuck = 0; } }
       },
       frog(c, dt, dp) {
+        for (const p of others) dp = Math.min(dp, dist(c, p));    // whoever else is walking by
         if (c.st === 'under') { c.t -= dt; if (c.t < 0) { c.x = c.home.x; c.y = c.home.y; c.st = 'idle'; c.t = rnd(2, 6); } return; }
         if (c.st === 'hop') {
           c.hp += dt / 0.4; c.x = c.hx0 + (c.hx1 - c.hx0) * Math.min(1, c.hp); c.y = c.hy0 + (c.hy1 - c.hy0) * Math.min(1, c.hp);
@@ -121,7 +124,8 @@
       },
     };
 
-    function update(dt) {
+    function update(dt, walkers) {
+      others = walkers || [];
       // keep a few of each kind around the player
       spawnT -= dt;
       if (spawnT <= 0) {
@@ -191,7 +195,7 @@
       }
       return out;
     }
-    return { update, drawables, draw, list, spawnRaccoon, get raccoonOut() { return raccoonOut; } };
+    return { update, addFrog, drawables, draw, list, spawnRaccoon, get raccoonOut() { return raccoonOut; } };
   }
   window.createWildlife = createWildlife;
 })();
