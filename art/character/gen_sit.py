@@ -66,9 +66,9 @@ def build():
     for o in WHO:
         for i, d in enumerate(('down', 'left', 'right', 'up')): atlas.paste(sit(o, i, d), (i * o['w'], y))
         y += o['h']
-    for row, o in enumerate(WHO):                    # the same again, higher up: for a chair or a stump
+    for row, o in enumerate(WHO):                    # the same again, higher up: for a stump
         high = dict(o, drop=(1, 1, 0)[row])
-        for i, d in enumerate(('down', 'left', 'right', 'up')): atlas.paste(sit(high, row, d), (i * o['w'], y))
+        for i, d in enumerate(('down', 'left', 'right', 'up')): atlas.paste(sit(high, i, d), (i * o['w'], y))
         y += o['h']
     atlas.save(os.path.join(OUT, 'sit.png'))
     return atlas

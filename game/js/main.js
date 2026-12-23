@@ -188,7 +188,6 @@
       for (const o of list) {
         if (o.type === '_player') drawPlayer();
         else if (o.type === '_other') idle.draw(o.who);
-        else if (o.type === '_chair') idle.drawChair();
         else if (o.type === '_stump') idle.drawStump(o.who);
         else if (o.type === '_critter') wildlife.draw(o.c);
         else if (o.type === '_pile') drawPile();

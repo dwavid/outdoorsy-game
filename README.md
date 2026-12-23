@@ -17,7 +17,7 @@ Arrow keys / WASD to walk, hold Shift to run, **E** (or Space) to interact. When
 
 Press **Tab** (or **C**) to cycle through the grownup, the baby toddler and the 9-year-old kid (not while you're in the middle of chopping, fishing, etc.). Whoever you aren't playing keeps themselves busy:
 
-- **Daytime:** Dad wanders, skips rocks or relaxes in his camp chair; the kid wanders, skips rocks, swims and jumps off rocks and logs; the toddler wanders, chases frogs into the pond and runs after butterflies (no net).
+- **Daytime:** Dad wanders, skips rocks or relaxes on his stump at camp; the kid wanders, skips rocks, swims and jumps off rocks and logs; the toddler wanders, chases frogs into the pond and runs after butterflies (no net).
 - **Dark, before 10 PM:** they sit round the campfire on stumps, poking it with sticks if it's lit.
 - **10 PM to 6 AM:** asleep in the tent. Switch to a sleeper and they wake up and come out.
 

@@ -13,8 +13,7 @@
   const SPEED = { dad: 55, kid: 70, baby: 30 };
   // where each sits round the fire (offsets from the fire pit) and which way they face
   const SEATS = { dad: { dx: 30, dy: 4, dir: 'left' }, kid: { dx: -26, dy: 6, dir: 'right' }, baby: { dx: 0, dy: 24, dir: 'up' } };
-  const CHAIR = { dx: 22, dy: -20 };                 // Dad's camp chair, from the fire pit; he faces the camp
-  // rows of sit.png: low (on the ground) and high (on a stump or chair)
+    // rows of sit.png: low (on the ground) and high (on a stump)
   const SIT = { dad: { y: 0, hy: 118, w: 36, h: 52, foot: 44 }, kid: { y: 52, hy: 170, w: 24, h: 44, foot: 41 }, baby: { y: 96, hy: 214, w: 18, h: 22, foot: 19 } };
   const STUMP = { dad: { w: 16, h: 7 }, kid: { w: 14, h: 6 }, baby: { w: 10, h: 3 } };     // log seats round the fire
   const PERCH = { rock: 16, log_a: 13, log_v: 14, stump: 13 };     // how high the kid stands on each
@@ -211,15 +210,15 @@
         b.pose = 'stand'; b.c.frame = 0; const rest = rnd(0.3, 1.2); left -= rest; yield* wait(rest);
       }
     }
-    function* sitInChair(b) {
-      const p = pit(), x = p.x + CHAIR.dx, y = p.y + CHAIR.dy;
+    function* sitOnStump(b) {                        // Dad taking it easy at camp
+      const p = pit(), seat = SEATS[b.who], x = p.x + seat.dx, y = p.y + seat.dy;
       if (!(yield* walk(b, x, y))) return;
-      b.c.x = x; b.c.y = y; b.c.dir = 'left'; b.pose = 'chair';
+      b.c.x = x; b.c.y = y; b.c.dir = seat.dir; b.pose = 'sit';
       yield* wait(rnd(35, 70));
       b.pose = 'stand';
     }
     function choose(b) {
-      const list = b.who === 'dad' ? [wander, skipRocks].concat(tent() ? [sitInChair] : [])
+      const list = b.who === 'dad' ? [wander, skipRocks].concat(tent() ? [sitOnStump] : [])
         : b.who === 'kid' ? [wander, skipRocks, swim, parkour] : [wander, scareFrogs, chaseButterflies];
       const next = pick(list.filter(f => f !== b.last)); b.last = next;
       return next(b);
@@ -308,14 +307,6 @@
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
       for (let i = 0; i <= n; i++) dot(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1, 1, col);
     }
-    function drawChair() {
-      const p = pit(); if (!p || !tent()) return;
-      const x = Math.round(p.x + CHAIR.dx - cam.x), y = Math.round(p.y + CHAIR.dy - cam.y);
-      dot(x - 8, y - 1, 24, 3, 'rgba(0,0,0,0.2)');
-      line(x + 9, y - 6, x + 14, y - 24, '#3b2a1a'); dot(x + 9, y - 23, 6, 10, '#2f6b52'); dot(x + 9, y - 23, 6, 2, '#47906d');      // back
-      line(x - 5, y, x + 9, y - 8, '#3b2a1a'); line(x + 9, y, x - 5, y - 8, '#5a3f27');                                           // crossed legs
-      dot(x - 7, y - 9, 18, 3, '#2f6b52'); dot(x - 7, y - 9, 18, 1, '#47906d');                                                   // seat
-    }
     function drawStump(who) {
       const p = pit(); if (!p) return;
       const s = SEATS[who], { w, h } = STUMP[who], x = Math.round(p.x + s.dx - cam.x) - w / 2, y = Math.round(p.y + s.dy - cam.y);
@@ -335,10 +326,10 @@
     function draw(who) {
       const b = brains[who], c = chars[who], px = Math.round(c.x - cam.x), py = Math.round(c.y - cam.y);
       const sheet = sheets[who], pose = b ? b.pose : 'stand';
-      if (pose === 'sit' || pose === 'chair') {
-        const s = SIT[who], high = pose === 'chair' || (b.atFire && !!tent());
+      if (pose === 'sit') {
+        const s = SIT[who], high = !!tent() && (b.atFire || b.last === sitOnStump && b.band === 'day');
         ctx.drawImage(sitImg, ROW[c.dir] * s.w, high ? s.hy : s.y, s.w, s.h, px - s.w / 2, py - s.foot, s.w, s.h);
-        if (pose === 'sit') drawStick(b);
+        drawStick(b);
         return;
       }
       const frame = pose === 'walk' ? c.frame || 0 : 0;
@@ -357,7 +348,6 @@
     function drawables(active) {
       const list = [];
       if (pit() && tent()) {
-        list.push({ type: '_chair', y: pit().y + CHAIR.dy - 1 });
         for (const who in SEATS) list.push({ type: '_stump', who, y: pit().y + SEATS[who].dy - 1 });
       }
       for (const who of ['dad', 'baby', 'kid']) {
@@ -376,6 +366,6 @@
       for (const s of stones) dot(s.x - cam.x - 1, s.y - cam.y - s.h - 1, 3, 2, '#8d939b');
     }
 
-    return { reset, update, takeOver, chaser, movers, draw, drawChair, drawStump, drawables, drawWater, brains };
+    return { reset, update, takeOver, chaser, movers, draw, drawStump, drawables, drawWater, brains };
   };
 })();
