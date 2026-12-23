@@ -5,7 +5,7 @@
   'use strict';
   let ac = null, master = null, noiseBuf = null, muted = false, clock = 0;
   const layers = {};
-  const next = { bird: 2, cricket: 0, crackle: 0, frog: 3 };
+  const next = { bird: 2, cricket: 0, crackle: 0, frog: 3, drop: 0 };
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   function noiseLayer(type, freq, q) {
@@ -23,7 +23,7 @@
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     layers.wind = noiseLayer('lowpass', 420, 0.5);
     layers.water = noiseLayer('bandpass', 750, 0.5);
-    layers.rain = noiseLayer('highpass', 1600, 0.4);
+    layers.rain = noiseLayer('bandpass', 1800, 0.5);
     layers.fire = noiseLayer('lowpass', 220, 0.5);
   }
   function tone(f0, f1, dur, type, vol, delay) {
@@ -86,10 +86,11 @@
   function update(dt, s) {
     if (!ac) return; clock += dt; const t = ac.currentTime;
     const set = (l, v) => l.g.gain.setTargetAtTime(v, t, 0.6);
-    set(layers.wind, 0.03 + 0.03 * (s.rain + s.cloud) + 0.012 * Math.sin(clock * 0.37));
+    set(layers.wind, 0.03 + 0.01 * (s.rain + s.cloud) + 0.012 * Math.sin(clock * 0.37));
     layers.wind.f.frequency.setTargetAtTime(380 + 140 * Math.sin(clock * 0.23) + 200 * s.rain, t, 0.3);
     set(layers.water, 0.05 * s.nearWater);
-    set(layers.rain, 0.1 * s.rain);
+    set(layers.rain, 0.03 * Math.pow(s.rain, 1.4));          // only a soft hush: the separate drops are what say "rain"
+    if (s.rain > 0.1 && clock > next.drop) { burst(0.018, 'bandpass', rnd(1400, 3800), rnd(0.02, 0.05), 0, 3); next.drop = clock + rnd(0.04, 0.16) / s.rain; }
     set(layers.fire, 0.05 * s.nearFire);
     if (s.day > 0.5 && s.rain < 0.5 && clock > next.bird) { chirps(); next.bird = clock + rnd(2.5, 9); }
     if (s.night > 0.5 && s.rain < 0.4 && clock > next.cricket) { cricket(); next.cricket = clock + rnd(0.3, 0.9); }

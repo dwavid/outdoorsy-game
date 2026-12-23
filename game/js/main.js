@@ -611,12 +611,18 @@
     const tentObj = () => world.objects.find(o => o.type === 'tent');
     function nearTent() { const t = tentObj(); return !!t && Math.hypot(player.x - t.x, player.y - (t.y + 4)) < 56; }
     // sleeping: fade out, jump the clock to 6:00 AM (today if it is before 6, otherwise tomorrow), fade back in
+    let nightTurned = false;
     function sleepInTent() {
-      startTask('Sleeping…', 3.2, () => { player.frame = 0; updatePrompt(); toast('Good morning! You slept soundly in the tent.', 3200); }, { sleep: true, slept: false });
+      const MORNINGS = { clear: 'The sky has cleared.', cloudy: 'Clouds rolled in overnight.', drizzle: 'A light drizzle is falling.', rain: 'It is raining this morning.' };
+      startTask('Sleeping…', 3.2, () => {
+        player.frame = 0; updatePrompt();
+        toast('Good morning! You slept soundly in the tent.' + (nightTurned ? ' ' + MORNINGS[env.kind] : ''), 3600);
+      }, { sleep: true, slept: false });
     }
     function wakeUp() {
       const slept = ((6 - env.hour + 24) % 24) * 25;
       env.setHour(6);
+      nightTurned = env.overnight();
       foraging.regrow();
       burn(slept);                        // the fire eats firewood while you sleep (a game hour is 25 real seconds)
     }
@@ -1024,6 +1030,9 @@
       else if (name === 'night') toast(phase === 'done' ? 'Night falls. The campfire is your only light.' : 'It is dark out. Find a spot for camp, and stay close to the light.', 4200);
       else if (name === 'dawn' && env.hour < 12) toast('A new day begins. Trout are biting at first light.', 3600);
       else if (name === 'rain') toast('It is starting to rain.', 2800);
+      else if (name === 'rainMore') toast('The rain is picking up.', 2600);
+      else if (name === 'drizzle') toast('A light drizzle is starting.', 2600);
+      else if (name === 'rainLess') toast('The rain is easing to a drizzle.', 2600);
       else if (name === 'rainStop') toast('The rain has stopped.', 2400);
     }
     const env = window.createEnv(ctx, VIEW_W, VIEW_H, onEnvEvent);
