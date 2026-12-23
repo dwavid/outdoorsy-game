@@ -18,7 +18,7 @@
 
   // Collision footprints (in px, relative to the object's anchor on the ground).
   const FOOT = {
-    oak: [-6, -8, 12, 8], oak2: [-6, -8, 12, 8], oak3: [-6, -8, 12, 8], oak_fall: [-6, -8, 12, 8],
+    oak: [-6, -8, 12, 8], oak2: [-6, -8, 12, 8], oak3: [-6, -8, 12, 8],
     pine: [-5, -8, 10, 8], pine2: [-5, -8, 10, 8],
     dead1: [-6, -8, 12, 8], dead2: [-6, -8, 12, 8],
     lean_dead_r: [-6, -8, 12, 8], lean_dead_l: [-6, -8, 12, 8], lean_half_r: [-6, -8, 12, 8], lean_half_l: [-6, -8, 12, 8],
@@ -181,8 +181,9 @@
       const [tx, ty] = spot();
       if (rand() > density(tx, ty)) continue;
       const pine = Math.sin(tx * 0.09 + 0.5) * Math.cos(ty * 0.08 + 1.2) + (rand() - 0.5) * 0.35 > 0.05;
+      // (the 4% 'oak' branch keeps the seeded sequence, and so the map, as it was before the autumn oak was removed)
       const type = pine ? (rand() < 0.55 ? 'pine' : 'pine2')
-                        : (rand() < 0.04 ? 'oak_fall' : ['oak', 'oak2', 'oak3'][Math.floor(rand() * 3)]);
+                        : (rand() < 0.04 ? 'oak' : ['oak', 'oak2', 'oak3'][Math.floor(rand() * 3)]);
       add(type, tx, ty, 0.62, 1);
     }
 

@@ -32,7 +32,6 @@ RAMPS = {
     # six-tone ramps for trees and plants: hue shifts from blue-black shadow to yellow sunlight
     'foliage': ['#06210f', '#0c3a1c', '#17592a', '#2a7d30', '#5ea336', '#a4c746'],
     'needles': ['#051a16', '#0a2e24', '#12452e', '#1f6137', '#3b8440', '#7cae4c'],
-    'fall':    ['#2a0d0a', '#54190e', '#8a3212', '#bd5a18', '#e48a24', '#f8c249'],
     'trunk':   ['#1c0c0c', '#35191a', '#59312a', '#7f4e32', '#a8714a', '#c99763'],
 }
 RGB = {k: [hx(c) for c in v] for k, v in RAMPS.items()}
@@ -294,14 +293,14 @@ OAK_LAYOUTS = [
     [(32, 38, 23, -0.8), (13, 46, 12, -0.5), (51, 46, 12, -0.5), (21, 30, 14, -0.1), (44, 30, 14, -0.2), (32, 24, 13, 0.2), (32, 44, 14, 0.0)],
     [(32, 29, 17, -0.8), (20, 38, 11, -0.5), (44, 38, 11, -0.5), (32, 20, 12, 0.1), (26, 33, 12, 0.0), (39, 33, 11, 0.0)],
 ]
-def oak(seed=1, layout=0, ramp='foliage'):
+def oak(seed=1, layout=0):
     w, h = 64, 96
     img = new(w, h); px = img.load()
     top = 54 if layout != 2 else 42
     trunk(px, 27, 36, top - 8, 88, 5, seed)
     stroke(px, w, h, [(31, top + 12, 4), (23, top - 2, 3)], 'trunk'); stroke(px, w, h, [(33, top + 9, 3), (42, top - 3, 2)], 'trunk')
     leaves = new(w, h)
-    canopy(leaves.load(), w, h, [(cx, cy, r) for cx, cy, r, _ in OAK_LAYOUTS[layout]], ramp, seed)
+    canopy(leaves.load(), w, h, [(cx, cy, r) for cx, cy, r, _ in OAK_LAYOUTS[layout]], 'foliage', seed)
     lp = leaves.load()
     for x in range(w):                                    # the canopy throws its shadow down the trunk
         low = max((y for y in range(h) if lp[x, y][3]), default=None)
@@ -641,7 +640,7 @@ def pack_objects(items):
 def main():
     meta = build_tiles()
     items = {}
-    items['oak'] = oak(1, 0); items['oak2'] = oak(7, 1); items['oak3'] = oak(13, 2); items['oak_fall'] = oak(5, 0, 'fall')
+    items['oak'] = oak(1, 0); items['oak2'] = oak(7, 1); items['oak3'] = oak(13, 2)
     items['pine'] = pine(2); items['pine2'] = pine(9, [(14, 34, 8), (26, 49, 11), (39, 64, 14), (52, 79, 17)])
     items['dead1'] = dead_tree(0); items['dead2'] = dead_tree(1)
     items['lean_dead_r'] = leaning(False, False); items['lean_dead_l'] = leaning(False, True)
