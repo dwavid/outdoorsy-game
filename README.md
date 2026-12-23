@@ -86,7 +86,7 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
   - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `kid.png`, `world.js/json`
 - `art/` – the generators for that art (Python + Pillow)
-  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`)
+  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`); their shared shading (`sprite.py`)
   - `art/tiles/gen_tiles.py` – ground tiles (grass, dirt, animated water, auto-tiled edges) and objects (trees, bushes, rocks, campfire…)
 
 ## Regenerating the art
