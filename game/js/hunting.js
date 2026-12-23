@@ -1,7 +1,7 @@
 // Hunting mode: the view switches to a fixed first-person look across the meadow. Move the crosshair (mouse or arrow keys / WASD)
 // and shoot the animals that wander past. Bow and arrow works on everything; the slingshot only works on small critters.
 // Animals come by only now and then, at different speeds, and the rarer the animal the less often it shows up.
-// Everything is drawn with plain rectangles, like the rest of the game, so there is no art to load.
+// The scenery is drawn with plain rectangles; the animals are the sprites in animals.js.
 (function () {
   'use strict';
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -15,59 +15,30 @@
   // ---------------------------------------------------------------- the animals
   // size: 'small' critters can be taken with a slingshot, 'large' ones cannot. w = how often it comes by (bigger = more common),
   // speed = px/s range, hit = [half width, height] of its body in sprite pixels. twi/night/day tweak w by time of day.
-  // All sprites face right and are drawn from their feet up; `R` draws a rectangle in that local space.
-  const quad = (R, o, a) => {                               // a four-legged animal: deer, elk, bear, moose
-    const L = o.len, h = o.h, lg = o.leg, top = -(lg + h), lw = o.lw || 3, sw = Math.round(a.sw * lg * 0.3);
-    R(-L / 2 + 2 - sw, -lg, lw, lg, o.dark); R(L / 2 - lw - 2 + sw, -lg, lw, lg, o.dark);        // far legs
-    R(-L / 2, top, L, h, o.col);                                                                      // body
-    if (o.hump) R(-L / 2 + 6, top - o.hump, Math.round(L / 3), o.hump + 1, o.col);
-    R(-L / 2 + 2, top + h - 2, L - 4, 2, o.belly);
-    R(-L / 2 + lw + 3 + sw, -lg, lw, lg, o.col); R(L / 2 - lw * 2 - 3 - sw, -lg, lw, lg, o.col);  // near legs
-    R(-L / 2 - 2, top + 1, 3, o.tailH || 4, o.tail || o.col);
-    const look = a.look ? 3 : 0, nk = o.neck, hx = L / 2 - 2, hy = top - nk - 3 - look;
-    R(L / 2 - 4, top - nk - look + 1, o.nw || 5, Math.max(0, nk + look) + 4, o.col);                 // neck
-    R(hx, hy, o.headL, o.headH, o.col);                                                               // head
-    R(hx + o.headL - 2, hy + o.headH - 2, 2, 2, o.nose || '#2a1a10'); R(hx + o.headL - 5, hy + 1, 1, 1, '#111');
-    if (o.muzzle) R(hx + o.headL - 4, hy + o.headH - 3, 4, 3, o.muzzle);
-    R(hx + 1, hy - 3, 2, 3, o.col); if (o.ear2) R(hx + 4, hy - 3, 2, 3, o.col);                      // ears
-    const A = o.antler, ax = hx + 2, ay = hy - 1;
-    if (o.antlers === 1) { R(ax, ay - 7, 1, 7, A); R(ax - 2, ay - 5, 3, 1, A); R(ax + 1, ay - 9, 2, 1, A); R(ax + 2, ay - 6, 2, 1, A); }
-    else if (o.antlers === 2) { R(ax, ay - 10, 1, 10, A); R(ax - 3, ay - 8, 4, 1, A); R(ax - 1, ay - 13, 3, 1, A); R(ax + 1, ay - 11, 4, 1, A); R(ax + 4, ay - 14, 1, 4, A); R(ax - 3, ay - 12, 1, 4, A); }
-    else if (o.antlers === 3) { R(ax - 4, ay - 8, 11, 5, A); R(ax - 5, ay - 11, 2, 4, A); R(ax + 4, ay - 11, 2, 4, A); R(ax - 1, ay - 10, 2, 3, A); R(ax + 1, ay - 4, 1, 4, A); }
-  };
-  const DEER = { len: 24, h: 9, leg: 9, neck: 8, headL: 7, headH: 4, col: '#a9743f', dark: '#7c5229', belly: '#ead9b8', tail: '#fff', antler: '#e8d8b0', antlers: 1, ear2: true };
+  // hit = [half width, height] of the animal in sprite pixels. The sprites come from animals.js; frame() picks the pose.
+  const STRIDE = ['walk1', 'stand', 'walk2', 'stand'];
+  const fourLegs = a => a.look ? 'look' : STRIDE[Math.floor(a.wt / (Math.PI / 2)) % 4];
+  const scurry = a => a.look ? 'look' : Math.floor(a.wt / 2) % 2 ? 'run1' : 'run2';
   const SPECIES = [
-    { id: 'rabbit', n: 'Rabbit', size: 'small', w: 30, speed: [40, 120], gait: 'hop', pause: 0.3, hit: [7, 10], twi: 1.8, night: 0.5, solo: false,
-      draw(R, a) { const sw = a.sw;
-        R(-4 + sw, -2, 3, 2, '#7a6347'); R(2 - sw, -2, 3, 2, '#7a6347');
-        R(-6, -7, 10, 6, '#9c8466'); R(-7, -8, 5, 7, '#8a7254'); R(-8, -5, 2, 2, '#f3efe3'); R(1, -4, 3, 3, '#b39d80');
-        R(3, -10, 5, 5, '#a89070'); R(7, -9, 1, 1, '#111'); R(8, -8, 1, 1, '#e3a3a3');
-        R(4, -16, 2, 6 - (a.look ? 0 : 1), '#a89070'); R(6, -15, 2, 5, '#a89070'); R(5, -15, 1, 4, '#d9b0a8'); } },
-    { id: 'squirrel', n: 'Squirrel', size: 'small', w: 26, speed: [35, 95], gait: 'run', pause: 0.5, hit: [8, 13], day: 1.3, night: 0.05,
-      draw(R, a) { const sw = a.sw;
-        R(-4 + sw, -2, 3, 2, '#6e4a2a'); R(2 - sw, -2, 3, 2, '#6e4a2a');
-        R(-9, -19, 4, 14, '#c27a3d'); R(-8, -21, 4, 3, '#c27a3d'); R(-9, -19, 1, 12, '#e2a25f');
-        R(-5, -8, 9, 6, '#9a6b3e'); R(-3, -4, 6, 2, '#e9d9b8'); R(4, -12, 5, 5, '#a8764a'); R(8, -11, 1, 1, '#111'); R(5, -14, 1, 2, '#8a5f36'); R(6, -14, 1, 2, '#8a5f36'); R(2, -10, 3, 2, '#9a6b3e'); } },
-    { id: 'chipmunk', n: 'Chipmunk', size: 'small', w: 22, speed: [50, 130], gait: 'run', pause: 0.6, hit: [6, 8], day: 1.3, night: 0.05,
-      draw(R, a) { const sw = a.sw;
-        R(-3 + sw, -1, 2, 1, '#5a3d24'); R(2 - sw, -1, 2, 1, '#5a3d24');
-        R(-6, -10, 2, 6, '#8a6238'); R(-4, -5, 8, 4, '#b88a5a'); R(-3, -5, 6, 1, '#3b2a1a'); R(-3, -3, 6, 1, '#3b2a1a'); R(-3, -4, 6, 1, '#f1e4c8');
-        R(3, -7, 4, 4, '#c09462'); R(6, -6, 1, 1, '#111'); R(4, -9, 1, 2, '#9a7348'); } },
-    { id: 'grouse', n: 'Ruffed grouse', size: 'small', w: 18, speed: [110, 190], gait: 'fly', hit: [9, 8], night: 0.1, twi: 1.3,
-      draw(R, a) { const up = a.sw > 0;
-        R(-10, -6, 5, 3, '#5a3e26'); R(-6, -5, 12, 6, '#7a5a3a'); R(2, -4, 4, 4, '#a98a62'); R(-4, -3, 7, 1, '#9a7a52');
-        R(6, -9, 4, 4, '#6a4a2e'); R(10, -8, 2, 1, '#e0a23a'); R(8, -8, 1, 1, '#111');
-        if (up) { R(-4, -12, 8, 6, '#5f452c'); R(-2, -14, 5, 3, '#6e5236'); } else { R(-4, -1, 9, 4, '#5f452c'); R(-2, 1, 5, 2, '#6e5236'); } } },
-    { id: 'deer', n: 'Whitetail deer', size: 'large', w: 14, speed: [28, 75], gait: 'walk', pause: 0.3, hit: [14, 28], twi: 2.2, night: 0.4,
-      look: true, variant() { return Math.random() < 0.55; }, draw(R, a) { quad(R, Object.assign({}, DEER, { antlers: a.buck ? 1 : 0 }), a); } },
-    { id: 'bear', n: 'Black bear', size: 'large', w: 4.5, speed: [18, 45], gait: 'walk', pause: 0.25, hit: [16, 22], night: 1.6, day: 0.8,
-      draw(R, a) { quad(R, { len: 28, h: 14, leg: 6, lw: 4, neck: -3, nw: 6, headL: 9, headH: 8, col: '#2b2420', dark: '#1a1512', belly: '#201a16', hump: 3, muzzle: '#8a6a4a', tailH: 3 }, a); } },
-    { id: 'elk', n: 'Bull elk', size: 'large', w: 3, speed: [24, 55], gait: 'walk', pause: 0.3, hit: [19, 36], twi: 2, night: 0.4,
-      draw(R, a) { quad(R, { len: 32, h: 12, leg: 12, lw: 3, neck: 10, nw: 7, headL: 9, headH: 5, col: '#8a6038', dark: '#5a3d22', belly: '#c9b48c', tail: '#d9c8a0', antler: '#ede0bf', antlers: 2, ear2: true }, a); } },
-    { id: 'moose', n: 'Moose', size: 'large', w: 1.4, speed: [14, 34], gait: 'walk', pause: 0.35, hit: [20, 44], twi: 1.6, night: 0.6,
-      draw(R, a) { quad(R, { len: 36, h: 15, leg: 16, lw: 4, neck: 6, nw: 8, headL: 12, headH: 7, col: '#4a3426', dark: '#2c1f16', belly: '#3a2a1e', hump: 5, muzzle: '#5a4638', antler: '#d8c28a', antlers: 3, tailH: 3 }, a); } },
-    { id: 'stag', n: 'White stag', size: 'large', w: 0.5, speed: [55, 105], gait: 'walk', pause: 0.2, hit: [14, 30], twi: 3, night: 0.8, legend: true,
-      draw(R, a) { quad(R, Object.assign({}, DEER, { len: 26, leg: 11, col: '#f1f1ea', dark: '#d2d2c8', belly: '#ffffff', antler: '#ffe08a', antlers: 2, nose: '#8a7a70' }), a); } },
+    { id: 'rabbit', n: 'Rabbit', size: 'small', w: 30, speed: [40, 120], gait: 'hop', pause: 0.3, hit: [8, 13], twi: 1.8, night: 0.5, solo: false,
+      sprite: () => 'rabbit', frame: a => a.look ? 'look' : a.sw > 0 ? 'run1' : 'sit' },
+    { id: 'squirrel', n: 'Squirrel', size: 'small', w: 26, speed: [35, 95], gait: 'run', pause: 0.5, hit: [10, 18], day: 1.3, night: 0.05,
+      sprite: () => 'squirrel', frame: a => scurry(a) },
+    { id: 'chipmunk', n: 'Chipmunk', size: 'small', w: 22, speed: [50, 130], gait: 'run', pause: 0.6, hit: [8, 10], day: 1.3, night: 0.05,
+      sprite: () => 'chipmunk', frame: a => scurry(a) },
+    { id: 'grouse', n: 'Ruffed grouse', size: 'small', w: 18, speed: [110, 190], gait: 'fly', hit: [11, 18], night: 0.1, twi: 1.3,
+      sprite: () => 'grouse', frame: a => a.sw > 0 ? 'run1' : 'run2' },
+    { id: 'deer', n: 'Whitetail deer', size: 'large', w: 14, speed: [28, 75], gait: 'walk', pause: 0.3, hit: [17, 35], twi: 2.2, night: 0.4,
+      look: true, variant() { return Math.random() < 0.55; },
+      sprite: a => a.buck ? 'buck' : 'doe', frame: a => fourLegs(a) },
+    { id: 'bear', n: 'Black bear', size: 'large', w: 4.5, speed: [18, 45], gait: 'walk', pause: 0.25, hit: [21, 28], night: 1.6, day: 0.8,
+      sprite: () => 'bear', frame: a => fourLegs(a) },
+    { id: 'elk', n: 'Bull elk', size: 'large', w: 3, speed: [24, 55], gait: 'walk', pause: 0.3, hit: [23, 46], twi: 2, night: 0.4,
+      sprite: () => 'elk', frame: a => fourLegs(a) },
+    { id: 'moose', n: 'Moose', size: 'large', w: 1.4, speed: [14, 34], gait: 'walk', pause: 0.35, hit: [27, 50], twi: 1.6, night: 0.6,
+      sprite: () => 'moose', frame: a => fourLegs(a) },
+    { id: 'stag', n: 'White stag', size: 'large', w: 0.5, speed: [55, 105], gait: 'walk', pause: 0.2, hit: [18, 42], twi: 3, night: 0.8, legend: true,
+      sprite: () => 'stag', frame: a => fourLegs(a) },
   ];
   const BY_ID = {}; SPECIES.forEach(s => { BY_ID[s.id] = s; s.rare = s.w <= 5; });
   const WEAPONS = {
@@ -283,8 +254,7 @@
       ctx.globalAlpha = a.st === 'dead' ? 0.15 : 0.25; dot(a.x - sp.hit[0] * s * 0.9, a.y, Math.round(sp.hit[0] * 1.8 * s), Math.max(1, Math.round(2 * s)), '#12260f'); ctx.globalAlpha = 1;
       let ox = a.x, oy = base, rot = 0;
       if (a.st === 'dead') { rot = f * Math.min(1, a.dying / 0.35) * (sp.size === 'large' ? 1.25 : 1.45); ctx.save(); ctx.translate(Math.round(a.x), Math.round(a.y - a.alt)); ctx.rotate(rot); ctx.globalAlpha = clamp(1.4 - a.dying, 0, 1); ox = 0; oy = 0; }
-      const R = (x, y, w, hh, c) => { ctx.fillStyle = c; const X = f > 0 ? x : -x - w; ctx.fillRect(Math.round(ox + X * s), Math.round(oy + y * s), Math.max(1, Math.round(w * s)), Math.max(1, Math.round(hh * s))); };
-      sp.draw(R, a);
+      window.drawAnimalSprite(ctx, sp.sprite(a), sp.frame(a), ox, oy + 1, f, s);
       if (sp.legend && a.st !== 'dead') { for (let i = 0; i < 3; i++) { const k = (t * 1.3 + i / 3) % 1; ctx.globalAlpha = 1 - k; dot(a.x + Math.sin(i * 5 + t) * 18 * s, base - 8 * s - k * 40 * s, 2, 2, '#fff7c4'); } ctx.globalAlpha = 1; }
       if (a.st === 'dead') ctx.restore();
     }

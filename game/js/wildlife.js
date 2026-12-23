@@ -152,47 +152,34 @@
     }
 
     // ---- drawing
+    const STRIDE = ['walk1', 'stand', 'walk2', 'stand'];
     function draw(c) {
-      const sx = Math.round(c.x - cam.x), sy = Math.round(c.y - cam.y), f = c.f || 1;
-      const r = (ox, oy, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(f > 0 ? sx + ox : sx - ox - w, sy + oy, w, h); };
-      const sh = (w, off) => { ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(sx - w / 2, sy - 1, w, 2); };
-      const t = c.age;
+      const sx = Math.round(c.x - cam.x), sy = Math.round(c.y - cam.y), f = c.f || 1, t = c.age;
+      const sh = w => { ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(sx - w / 2, sy - 1, w, 2); };
+      const put = (name, frame, lift) => window.drawAnimalSprite(ctx, name, frame, sx, sy + 1 - (lift || 0), f);
       if (c.kind === 'squirrel') {
-        if (c.st === 'hide') return; sh(8);
-        const run = (c.st === 'run' || c.st === 'flee') ? Math.floor(t * 12) % 2 : 0, flick = Math.floor(t * 3) % 4 === 0 ? 1 : 0, b = run ? -1 : 0;
-        r(-5 - run, -9 + b + flick, 3, 6, '#b5683a'); r(-4 - run, -10 + b + flick, 2, 2, '#d6955c');
-        r(-3, -5 + b, 6, 3, '#9a5a30'); r(0, -3 + b, 3, 1, '#e7caa0'); r(2, -7 + b, 3, 3, '#9a5a30'); r(4, -6 + b, 1, 1, '#111'); r(2, -8 + b, 1, 1, '#7a4421');
-        r(-2 + run, -2, 1, 2, '#7a4421'); r(2 - run, -2, 1, 2, '#7a4421');
+        if (c.st === 'hide') return; sh(12);
+        const run = c.st === 'run' || c.st === 'flee';
+        put('squirrel', run ? (Math.floor(t * 10) % 2 ? 'run1' : 'run2') : Math.floor(t / 3) % 3 === 2 ? 'look' : 'sit', run && Math.floor(t * 10) % 2 ? 2 : 0);
       } else if (c.kind === 'frog') {
         if (c.st === 'under') return;
-        const z = c.st === 'hop' ? Math.round(Math.sin(Math.min(1, c.hp) * Math.PI) * 10) : 0;
-        sh(7); ctx.save(); ctx.translate(0, -z);
-        r(-3, -3, 6, 3, '#4f9a3c'); r(-2, -4, 4, 1, '#6dbb4e'); r(-3, -5, 2, 2, '#6dbb4e'); r(1, -5, 2, 2, '#6dbb4e'); r(-3, -5, 1, 1, '#111'); r(2, -5, 1, 1, '#111');
-        if (c.st === 'hop') r(-5, -1, 2, 1, '#3d7a2d'); if (env.dl < 0.3 && Math.floor(t * 2) % 3 === 0) r(-1, -2, 3, 1, '#e8e08a');
-        ctx.restore();
+        const hop = c.st === 'hop', z = hop ? Math.round(Math.sin(Math.min(1, c.hp) * Math.PI) * 10) : 0;
+        sh(10); put('frog', hop ? 'run1' : 'sit', z);
+        if (env.dl < 0.3 && Math.floor(t * 2) % 3 === 0) { ctx.fillStyle = '#e8e08a'; ctx.fillRect(sx + (f > 0 ? 3 : -6), sy - 4, 3, 2); }
       } else if (c.kind === 'bird' && c.flying) {
-        const up = Math.floor(t * 7 + c.ph) % 2, col = '#2f3a2c', y = sy;
-        if (up) { r(-5, -2, 2, 1, col); r(-3, -1, 2, 1, col); r(3, -2, 2, 1, col); r(1, -1, 2, 1, col); } else { r(-5, 1, 2, 1, col); r(-3, 0, 2, 1, col); r(3, 1, 2, 1, col); r(1, 0, 2, 1, col); }
-        r(-1, 0, 3, 2, col);
+        put('bird', Math.floor(t * 7 + c.ph) % 2 ? 'run1' : 'run2');
       } else if (c.kind === 'bird') {
         const hop = c.st === 'hop' ? Math.round(Math.abs(Math.sin(t * 16)) * 3) : 0, z = c.z || 0;
-        if (!z) sh(7); ctx.save(); ctx.translate(0, -hop - z);
-        r(-5, -5, 3, 1, '#6b533f'); r(-3, -5, 6, 4, '#8b6f55'); r(0, -4, 3, 3, '#d9693a'); r(2, -8, 3, 3, '#6b533f'); r(5, -7, 1, 1, '#e8b84a'); r(3, -7, 1, 1, '#111');
-        if (c.st !== 'flee') { r(-1, -1, 1, 1, '#d8a458'); r(1, -1, 1, 1, '#d8a458'); } else r(-3, -8, 5, 2, '#74593f');
-        ctx.restore();
+        if (!z) sh(8);
+        put('bird', c.st === 'flee' ? (Math.floor(t * 9) % 2 ? 'run1' : 'run2') : Math.floor(t) % 4 === 3 ? 'look' : 'sit', hop + z);
       } else if (c.kind === 'deer') {
-        sh(18); const moving = c.st === 'walk' || c.st === 'flee', gait = moving ? Math.floor(t * (c.st === 'flee' ? 14 : 5)) % 2 : 0, graze = c.st === 'idle' && Math.floor(t / 4) % 2 === 0;
-        r(-9, -12, 2, 3, '#f1e7d3'); r(-8, -12, 14, 6, '#a8743f'); r(-7, -7, 12, 1, '#d9b98a');
-        for (const [lx, ph] of [[-7, 0], [-4, 1], [2, 1], [5, 0]]) r(lx + (gait === ph ? 1 : 0), -6, 2, 6, '#6b4a28');
-        if (graze) { r(5, -12, 3, 6, '#a8743f'); r(7, -8, 5, 3, '#a8743f'); r(11, -7, 1, 1, '#222'); r(8, -8, 1, 1, '#222'); }
-        else { r(5, -17, 3, 8, '#a8743f'); r(6, -20, 5, 4, '#a8743f'); r(10, -19, 1, 1, '#222'); r(8, -19, 1, 1, '#222'); r(6, -22, 1, 2, '#a8743f');
-          if (c.stag === undefined) c.stag = Math.random() < 0.5; if (c.stag) { r(7, -26, 1, 5, '#e0d2b0'); r(8, -26, 2, 1, '#e0d2b0'); r(9, -24, 2, 1, '#e0d2b0'); } }
+        if (c.stag === undefined) c.stag = Math.random() < 0.5;
+        sh(28); const moving = c.st === 'walk' || c.st === 'flee';
+        put(c.stag ? 'buck' : 'doe', moving ? STRIDE[Math.floor(t * (c.st === 'flee' ? 14 : 5)) % 4] : c.st === 'idle' && Math.floor(t / 4) % 2 === 0 ? 'graze' : 'stand');
       } else if (c.kind === 'raccoon') {
-        sh(14); const moving = c.st === 'come' || c.st === 'flee', gait = moving ? Math.floor(t * 10) % 2 : 0, sniff = c.st === 'sniff' ? Math.floor(t * 6) % 2 : 0;
-        r(-12, -7, 6, 3, '#7d7d84'); r(-11, -7, 1, 3, '#222'); r(-9, -7, 1, 3, '#222'); r(-7, -7, 1, 3, '#222');
-        r(-6, -8, 10, 5, '#7d7d84'); r(3, -9 + sniff, 5, 4, '#9a9aa2'); r(4, -8 + sniff, 4, 1, '#222'); r(8, -7 + sniff, 1, 1, '#111'); r(3, -11 + sniff, 1, 2, '#555'); r(6, -11 + sniff, 1, 2, '#555');
-        r(-4 + gait, -3, 2, 3, '#333'); r(1 - gait, -3, 2, 3, '#333');
-        if (c.loot) r(8, -5, 4, 2, '#9fb4bc');
+        sh(18); const moving = c.st === 'come' || c.st === 'flee';
+        put('raccoon', moving ? (Math.floor(t * 10) % 2 ? 'run1' : 'run2') : c.st === 'sniff' && Math.floor(t * 3) % 2 ? 'graze' : 'sit');
+        if (c.loot) { ctx.fillStyle = '#9fb4bc'; ctx.fillRect(f > 0 ? sx + 12 : sx - 17, sy - 9, 5, 2); }
       }
     }
     // things the world renderer sorts in with the trees: { y, draw }
