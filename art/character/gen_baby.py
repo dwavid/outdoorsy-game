@@ -58,36 +58,26 @@ def frame(d, f):
         s.put(cx - 9, hy + 1, 'skin', 1, 'earl'); s.put(cx + 8, hy + 1, 'skin', 1, 'earr')
     s.oval(cx, hy, 8.8, 8.0, 'skin', 'face', 0.5)
     for x in range(cx - 4, cx + 4): s.put(x, hy + 7, 'skin', 1, 'face')        # chin shadow
-    def curls(cells):
-        for x, y, t in cells: s.put(x, y, 'fawn', t, 'hair')
-    if d == 'up':
-        s.oval(cx, hy - 1, 8.8, 7.6, 'fawn', 'hair', 0.1)
-        s.oval(cx, hy + 3, 6, 3, 'fawn', 'hair', -0.4)
-        curls([(cx - 4, hy - 2, 1), (cx - 3, hy - 1, 1), (cx + 2, hy, 1), (cx + 3, hy + 1, 1), (cx - 1, hy + 3, 0),
-               (cx - 5, hy - 4, 3), (cx - 2, hy - 6, 3), (cx - 3, hy - 5, 3)])
-    elif d == 'down':
-        s.oval(cx, hy - 5, 7.8, 3.5, 'fawn', 'hair', 0.2)
-        s.rect(cx - 8, hy - 4, cx - 7, hy - 1, 'fawn', 'hair'); s.rect(cx + 6, hy - 4, cx + 7, hy - 1, 'fawn', 'hair', -0.5)
-        curls([(cx - 4, hy - 2, 2), (cx - 3, hy - 2, 1), (cx + 1, hy - 2, 1), (cx - 3, hy - 6, 3), (cx - 2, hy - 7, 3), (cx + 3, hy - 4, 1)])
+    if d == 'down':
         for ex in (cx - 5, cx + 3):                                            # big shiny eyes
             s.rect(ex, hy, ex + 1, hy + 2, 'dark', 'face'); s.put(ex, hy, 'white', 3, 'face')
             s.put(ex, hy - 2, 'fawn', 2, 'face'); s.put(ex + 1, hy - 2, 'fawn', 2, 'face')
         for x in (cx - 7, cx - 6, cx + 5, cx + 6): s.put(x, hy + 3, 'blush', 2 if x < cx else 1, 'face')
         s.put(cx - 1, hy + 3, 'skin', 3, 'face'); s.put(cx, hy + 3, 'skin', 1, 'face')
         s.put(cx - 1, hy + 5, 'lip', 1, 'face'); s.put(cx, hy + 5, 'lip', 2, 'face')
-    else:
-        s.oval(cx, hy - 5, 7.8, 3.5, 'fawn', 'hair', 0.2)
-        s.oval(cx - sx * 3, hy - 1, 5.6, 6.4, 'fawn', 'hair')
+    elif side:
         ear = cx - sx * 4 - (1 if sx > 0 else 0)
-        s.rect(ear, hy, ear + 1, hy + 2, 'skin', 'ear', 0.6); s.put(ear + (1 if sx > 0 else 0), hy + 1, 'skin', 1, 'ear')
-        curls([(cx - sx * 5, hy - 3, 1), (cx - sx * 4, hy - 4, 3), (cx - sx * 2, hy - 6, 3), (cx + sx * 2, hy - 2, 2)])
+        s.rect(ear, hy, ear + 1, hy + 2, 'skin', 'ear', 0.3); s.put(ear + (1 if sx > 0 else 0), hy + 1, 'skin', 1, 'ear')
         ex = cx + sx * 4 - (1 if sx > 0 else 0)
         s.rect(ex, hy, ex, hy + 2, 'dark', 'face'); s.put(ex, hy, 'white', 3, 'face')
         s.put(ex, hy - 2, 'fawn', 2, 'face'); s.put(ex + sx, hy - 2, 'fawn', 2, 'face')
         s.put(cx + (8 if sx > 0 else -9), hy + 2, 'skin', 2, 'face')           # button nose
         s.put(ex - sx, hy + 3, 'blush', 2, 'face'); s.put(ex - sx * 2, hy + 3, 'blush', 2, 'face')
         s.put(ex + sx, hy + 5, 'lip', 1, 'face')
-    curls([(cx, hy - 9, 2), (cx + 1, hy - 10, 3), (cx + 2, hy - 10, 2), (cx + 1, hy - 9, 2)])      # the tuft
+    # almost bald: just one little curl on top
+    way, x0 = (sx, cx - (1 if sx < 0 else 0)) if side else (1, cx - 1)
+    for dx, dy, t in ((0, -8, 1), (0, -9, 2), (1, -10, 3), (2, -10, 2), (3, -9, 1), (2, -8, 2)):
+        s.put(x0 + dx * way, hy + dy, 'fawn', t, 'hair')
     return s.render(GROUND)
 
 if __name__ == '__main__':

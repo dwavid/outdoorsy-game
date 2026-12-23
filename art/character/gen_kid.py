@@ -33,10 +33,12 @@ def frame(d, f):
         leg(cx - 3 + k, a, 4, 'legfar', -1); leg(cx - 1 - k, b, 4, 'legnear', 0)
 
     # belt and green tee
-    s.rect(cx - 5, top + 10, cx + 4, top + 10, 'belt', 'belt', -0.5)
+    bl, br = (cx - 3, cx + 2) if side else (cx - 5, cx + 4)          # in profile the belt is only as wide as his hips
+    s.rect(bl, top + 10, br, top + 10, 'belt', 'belt', -0.5)
     if d == 'down': s.put(cx - 1, top + 10, 'belt', 3, 'belt'); s.put(cx, top + 10, 'belt', 3, 'belt')
-    s.rect(cx - 5, top, cx + 4, top + 9, 'shirt', 'torso', round_=True)
-    for x in range(cx - 4, cx + 4): s.put(x, top + 9, 'shirt', 1, 'torso')                               # hem
+    tl, tr = (cx - 4, cx + 3) if side else (cx - 5, cx + 4)
+    s.rect(tl, top, tr, top + 9, 'shirt', 'torso', round_=True)
+    for x in range(tl + 1, tr): s.put(x, top + 9, 'shirt', 1, 'torso')                                   # hem
     for x, y in ((cx - 3, top + 7), (cx + 2, top + 6), (cx + 1, top + 7)): s.put(x, y, 'shirt', 1, 'torso')   # folds
     if d == 'down':
         for x in (cx - 2, cx + 1): s.put(x, top, 'shirt', 0, 'torso')
