@@ -3,7 +3,7 @@ All face right and stand on the bottom of their frame; the game mirrors them for
 
 Run from anywhere:  python3 art/animals/gen_animals.py
 Writes game/assets/animals.png and animals.js.  Needs Pillow."""
-import json, os, sys
+import json, math, os, sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'character'))
@@ -47,9 +47,11 @@ def eye(s, x, y, glint=True):
 def canvas(w, h): return Sprite(w, h)
 
 # ---------------------------------------------------------------- hoofed animals and the bear
+ROOM = 10                                            # spare width: antlers swing forward when the head is down
+
 def quad(o, frame):
     """frame: stand, walk1, walk2, look (head up), graze (head down)"""
-    W, H = o['size']; s = canvas(W, H); g = H - 1
+    W, H = o['size']; W += ROOM; s = canvas(W, H); g = H - 1
     L, bh, lg = o['len'], o['h'], o['leg']
     x0 = o.get('x0', 3); x1 = x0 + L; top = g - lg - bh + 1; cy = top + bh / 2
     step = {'walk1': 1, 'walk2': -1}.get(frame, 0)
@@ -83,45 +85,61 @@ def quad(o, frame):
     leg(x0 + 1, step, 'nearh', 0, True); leg(x1 - lw - 2, -step, 'nearf', 0, False)
     # neck and head
     nx, ny = o['neck']                               # head offset from the shoulder
-    dy = {'look': -3, 'graze': None}.get(frame, 0)
+    graze = frame == 'graze'
     sx, sy = x1 - 5, top + 4
-    hx, hy = sx + nx, (g - o['headh'] - 2) if dy is None else sy + ny + dy
-    if dy is None: hx += 2
+    hl, hh, snout = o['headl'], o['headh'], o.get('snout', 1.8)
+    mlen = hl - 3                                    # head centre to the middle of the nose
+    if graze:                                        # the whole head tips forward, nose to the grass
+        turn = o.get('tip', 68)
+        hx = sx + nx + o.get('reach', 1)
+        hy = round(g - 1 - snout - mlen * math.sin(math.radians(turn)) - 1.2 * math.cos(math.radians(turn)))
+    else: turn, hx, hy = 0, sx + nx, sy + ny + (-3 if frame == 'look' else 0)
+    R = tipper(hx, hy, turn)                         # where a point of the level head ends up
     nw = o['nw']
+    ex_, ey_ = R(hx - 1, hy + 1)
     for i in range(13):
         t = i / 12
-        s.oval(sx + (hx - 1 - sx) * t, sy + (hy + 1 - sy) * t, nw / 2 + 1.2 * (1 - t), nw / 2 + 0.6 * (1 - t), o.get('neckramp', coat), 'head', 0.1)
-    hl, hh = o['headl'], o['headh']
-    s.oval(hx + 1, hy, hh / 2 + 0.6, hh / 2 + 0.3, coat, 'head', 0.4)
+        s.oval(sx + (ex_ - sx) * t, sy + (ey_ - sy) * t, nw / 2 + 1.2 * (1 - t), nw / 2 + 0.6 * (1 - t), o.get('neckramp', coat), 'head', 0.1)
+    s.oval(*R(hx + 1, hy), hh / 2 + 0.6, hh / 2 + 0.3, coat, 'head', 0.4)
     mx = hx + hl - 2
     for i in range(9):                               # muzzle tapering toward the nose
         t = i / 8
-        s.oval(hx + 1 + (mx - hx - 1) * t, hy + 1.2 * t, hh / 2 - (hh / 2 - o.get('snout', 1.8)) * t, hh / 2 - (hh / 2 - o.get('snout', 1.8)) * t, coat, 'head', 0.3)
-    if o.get('muzzle'): s.oval(mx + 0.3, hy + 1.4, o.get('snout', 1.8) + 0.8, o.get('snout', 1.8) + 0.2, o['muzzle'], 'head', 0.3)
-    s.rect(round(mx + o.get('snout', 1.8) - 1), round(hy), round(mx + o.get('snout', 1.8)), round(hy) + 1, 'mask', 'mark')
-    eye(s, round(hx + 2), round(hy), hh > 6)
-    if o.get('bell'): s.oval(hx + 2, hy + hh / 2 + 2, 1.4, 3, 'mane', 'head')
+        r = hh / 2 - (hh / 2 - snout) * t
+        s.oval(*R(hx + 1 + (mx - hx - 1) * t, hy + 1.2 * t), r, r, coat, 'head', 0.3)
+    if o.get('muzzle'): s.oval(*R(mx + 0.3, hy + 1.4), snout + 0.8, snout + 0.2, o['muzzle'], 'head', 0.3)
+    for dx in (snout - 1, snout):
+        for dv in (0, 1): s.put(*whole(R(mx + dx, hy + dv)), 'mask', 1, 'mark')
+    eye(s, *whole(R(hx + 2, hy)), hh > 6)
+    if o.get('bell'): s.oval(*R(hx + 2, hy + hh / 2 + 2), 1.4, 3, 'mane', 'head')
     # ears
     ex, ey = round(hx - 1), round(hy - hh / 2)
+    def stroke(pts, ramp, tone, part, width=1): line(s, [whole(R(*q)) for q in pts], ramp, tone, part, width)
     if o.get('roundear'):
-        s.oval(ex + 0.5, ey, 2.2, 2.2, coat, 'ear'); s.put(ex, ey, 'mane', 2, 'ear')
+        s.oval(*R(ex + 0.5, ey), 2.2, 2.2, coat, 'ear'); s.put(*whole(R(ex, ey)), 'mane', 2, 'ear')
     else:
-        line(s, [(ex, ey), (ex - 3, ey - 3)], coat, 1, 'ear', 2); s.put(ex - 2, ey - 2, 'pink', 1, 'ear')
+        stroke([(ex, ey), (ex - 3, ey - 3)], coat, 1, 'ear', 2); s.put(*whole(R(ex - 2, ey - 2)), 'pink', 1, 'ear')
     a, col = o.get('antlers'), o.get('antler', 'antler')
     ax, ay = round(hx + 1), ey - 1
     if a == 'deer':
-        line(s, [(ax, ay), (ax - 2, ay - 4), (ax + 1, ay - 7), (ax + 5, ay - 8)], col, 2, 'antler')
-        line(s, [(ax - 2, ay - 4), (ax - 3, ay - 8)], col, 3, 'antler'); line(s, [(ax + 1, ay - 7), (ax + 1, ay - 10)], col, 3, 'antler')
+        stroke([(ax, ay), (ax - 2, ay - 4), (ax + 1, ay - 7), (ax + 5, ay - 8)], col, 2, 'antler')
+        stroke([(ax - 2, ay - 4), (ax - 3, ay - 8)], col, 3, 'antler'); stroke([(ax + 1, ay - 7), (ax + 1, ay - 10)], col, 3, 'antler')
     elif a == 'elk':
-        line(s, [(ax, ay), (ax - 4, ay - 5), (ax - 8, ay - 7), (ax - 13, ay - 12)], col, 2, 'antler', 2)
+        stroke([(ax, ay), (ax - 4, ay - 5), (ax - 8, ay - 7), (ax - 13, ay - 12)], col, 2, 'antler', 2)
         for bx, by, tx, ty in ((0, 0, 5, -3), (-4, -5, -1, -11), (-8, -7, -8, -14), (-11, -10, -15, -10)):
-            line(s, [(ax + bx, ay + by), (ax + tx, ay + ty)], col, 3, 'antler')
+            stroke([(ax + bx, ay + by), (ax + tx, ay + ty)], col, 3, 'antler')
     elif a == 'moose':
-        line(s, [(ax, ay), (ax - 2, ay - 3)], col, 1, 'antler', 2)
-        s.oval(ax - 6, ay - 6, 7.5, 3.6, col, 'antler', 0.2)
+        stroke([(ax, ay), (ax - 2, ay - 3)], col, 1, 'antler', 2)
+        s.oval(*R(ax - 6, ay - 6), 7.5, 3.6, col, 'antler', 0.2)
         for tx, top_ in ((-13, -11), (-10, -12), (-6, -12), (-2, -11), (2, -9)):
-            line(s, [(ax + tx, ay - 6), (ax + tx, ay + top_)], col, 2, 'antler', 2)
+            stroke([(ax + tx, ay - 6), (ax + tx, ay + top_)], col, 2, 'antler', 2)
     return s
+
+def tipper(px, py, degrees):
+    """turns a point about (px, py): positive degrees drop the nose of a right-facing head"""
+    c, n = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return lambda x, y: (px + (x - px) * c - (y - py) * n, py + (x - px) * n + (y - py) * c)
+
+def whole(q): return (round(q[0]), round(q[1]))
 
 DEER = dict(size=(46, 48), x0=4, len=24, h=11, leg=14, lw=3, neck=(7, -9), nw=5, headl=9, headh=7, coat='deer', belly='cream', tail='flag', muzzle='cream')
 QUADS = {
@@ -129,7 +147,7 @@ QUADS = {
     'buck':  dict(DEER, antlers='deer'),
     'stag':  dict(DEER, coat='snow', belly='snow', muzzle='snow', antlers='elk', antler='gold', size=(48, 54), x0=6, len=25, leg=15),
     'elk':   dict(size=(58, 60), x0=6, len=32, h=15, leg=18, lw=4, neck=(8, -10), nw=8, headl=11, headh=8, coat='elk', legs='mane', neckramp='mane', tail='tuft', tailramp='cream', rumppatch=True, antlers='elk'),
-    'bear':  dict(size=(48, 34), x0=3, len=31, h=18, leg=9, lw=6, stride=2, neck=(9, 0), nw=11, headl=11, headh=10, snout=2.4, coat='bear', muzzle='elk', hump=2, tail='tuft', roundear=True),
+    'bear':  dict(size=(48, 34), x0=3, len=31, h=18, leg=9, lw=6, stride=2, neck=(9, 0), nw=11, headl=11, headh=10, snout=2.4, tip=40, coat='bear', muzzle='elk', hump=2, tail='tuft', roundear=True),
     'moose': dict(size=(62, 62), x0=4, len=36, h=19, leg=22, lw=4, neck=(10, -5), nw=10, headl=15, headh=9, snout=3.6, coat='moose', legs='rabbit', muzzle='mane', hump=4, tail='tuft', bell=True, antlers='moose'),
 }
 
@@ -238,12 +256,13 @@ def raccoon(f):
     leg(10, -step, 'farh', -1); leg(18, step, 'farf', -1)
     s.oval(13, 11.5, 7.5, 5, 'raccoon', 'body', 0.2)
     leg(8, step, 'nearh', 0); leg(16, -step, 'nearf', 0)
-    hy = 9 if f == 'look' else 10 if f != 'graze' else 13
-    s.oval(21.5, hy, 4.6, 4, 'raccoon', 'head', 0.5); s.oval(25, hy + 1.5, 2.8, 1.8, 'snow', 'head', 0.2)
-    for x in (19, 23): line(s, [(x, hy - 3), (x + 1, hy - 5)], 'raccoon', 1, 'ear', 2)
-    for x in range(21, 27): s.put(x, hy - 1, 'mask', 1, 'mark'); s.put(x, hy, 'mask', 1, 'mark')
-    for x in range(20, 25): s.put(x, hy - 2, 'snow', 2, 'mark')
-    s.put(23, hy - 1, 'white', 3, 'face'); s.put(27, hy + 1, 'dark', 0, 'face'); s.put(27, hy, 'dark', 0, 'face')
+    hy = 9 if f == 'look' else 10 if f != 'graze' else 12.5
+    R = tipper(21.5, hy, 24 if f == 'graze' else 0)
+    s.oval(21.5, hy, 4.6, 4, 'raccoon', 'head', 0.5); s.oval(*R(25, hy + 1.5), 2.8, 1.8, 'snow', 'head', 0.2)
+    for x in (19, 23): line(s, [whole(R(x, hy - 3)), whole(R(x + 1, hy - 5))], 'raccoon', 1, 'ear', 2)
+    for x in range(21, 27): s.put(*whole(R(x, hy - 1)), 'mask', 1, 'mark'); s.put(*whole(R(x, hy)), 'mask', 1, 'mark')
+    for x in range(20, 25): s.put(*whole(R(x, hy - 2)), 'snow', 2, 'mark')
+    s.put(*whole(R(23, hy - 1)), 'white', 3, 'face'); s.put(*whole(R(27, hy + 1)), 'dark', 0, 'face'); s.put(*whole(R(27, hy)), 'dark', 0, 'face')
     return s
 
 SMALL = {'rabbit': (rabbit, 11), 'squirrel': (squirrel, 13), 'chipmunk': (chipmunk, 8), 'grouse': (grouse, 13), 'frog': (frog, 8), 'bird': (bird, 8), 'raccoon': (raccoon, 14)}
@@ -253,7 +272,7 @@ SMALL_FRAMES = ('sit', 'run1', 'run2', 'look', 'graze')
 def build():
     rows = []
     for name, o in QUADS.items():
-        rows.append((name, o['size'], o['x0'] + o['len'] // 2, [quad(o, f) for f in QUAD_FRAMES]))
+        rows.append((name, (o['size'][0] + ROOM, o['size'][1]), o['x0'] + o['len'] // 2, [quad(o, f) for f in QUAD_FRAMES]))
     for name, (fn, ax) in SMALL.items():
         frames = [fn(f) for f in SMALL_FRAMES]
         rows.append((name, (frames[0].w, frames[0].h), ax, frames))
