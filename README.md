@@ -92,9 +92,9 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
   - `js/butterflies.js` – the meadow butterflies (flutter, rest, startle, get caught)
   - `js/audio.js` – Web Audio synthesised ambience and effects; `js/env.js` – day/night clock, weather and lighting; `js/wildlife.js` – critters; `js/animals.js` – draws the animal sprites for both the meadow and hunting
   - `js/main.js` – game loop, input, camera, rendering, depth sorting and the camp-setting flow
-  - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `kid.png`, `animals.png/js`, `catches.png/js`, `world.js/json`
+  - `assets/` – generated art: `tiles.png`, `objects.png`, `player.png`, `baby.png`, `kid.png`, `animals.png/js`, `catches.png/js`, `sit.png`, `puke.png/js`, `world.js/json`
 - `art/` – the generators for that art (Python + Pillow)
-  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`); their sitting poses (`gen_sit.py`, run last); their shared shading (`sprite.py`)
+  - `art/character/` – the Wanderer sprite: 4 directions x 4 walk frames (`gen.py`, `gen2.py`); the toddler (`gen_baby.py`); the kid (`gen_kid.py`); their sitting and being-sick poses (`gen_sit.py`, `gen_puke.py`, run last); their shared shading (`sprite.py`)
   - `art/animals/gen_animals.py` – all the animals (wildlife and hunting), shaded like the characters
   - `art/fish/gen_catches.py` – what you pull out of the pond: each fish species and the old boot
   - `art/tiles/gen_tiles.py` – ground tiles (grass, dirt, animated water, auto-tiled edges) and objects (trees, bushes, rocks, campfire…)
@@ -107,6 +107,7 @@ python3 art/character/gen2.py art/character && cp art/character/walk_sheet_1x.pn
 python3 art/character/gen_baby.py art/character/baby_sheet_1x.png && cp art/character/baby_sheet_1x.png game/assets/baby.png
 python3 art/character/gen_kid.py art/character/kid_sheet_1x.png && cp art/character/kid_sheet_1x.png game/assets/kid.png
 python3 art/character/gen_sit.py
+python3 art/character/gen_puke.py
 python3 art/tiles/gen_tiles.py
 ```
 

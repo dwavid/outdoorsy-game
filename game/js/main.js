@@ -789,27 +789,18 @@
         if (q.grow > 0.5) { dot(x - 3, y, 2, 1, '#d9b85a'); dot(x + 2, y - 1, 1, 1, '#6f7f26'); dot(x + 1, y + 1, 2, 1, '#d9b85a'); dot(x + 8, y + 2, 2, 1, '#8fa832'); dot(x - 9, y + 1, 1, 1, '#8fa832'); }
       }
     }
-    // doubled over: the legs stay put, the torso shears forward and the head hangs out in front, mouth open
-    // hip / neck = sprite rows; lean / drop = how far the head moves; mx, my = mouth in the left-facing frame
-    const HUNCH = { dad: { img: playerImg, w: FW, h: FH, foot: FOOT_Y, hip: 36, neck: 25, lean: 9, drop: 7, mx: 9, my: 19 },
-                    kid: { img: kidImg, w: KW, h: KH, foot: KFOOT, hip: 32, neck: 22, lean: 7, drop: 5, mx: 6, my: 19 },
-                    baby: { img: babyImg, w: BW, h: BH, foot: BFOOT, hip: 17, neck: 14, lean: 3, drop: 2, mx: 4, my: 13 } };
+    // being sick: a slight hunch with the head tipped down (art/character/gen_puke.py), and a stream to the ground
+    const pukeImg = new Image(); pukeImg.src = 'assets/puke.png';
     function drawPuking(px, py) {
-      const g = HUNCH[active], t = task.t, side = player.dir === 'left' ? -1 : 1;
-      const bend = Math.max(0, Math.min(1, t / 0.35, (PUKE_SECS - t) / 0.35)), heaving = t >= PUKE_FROM && t < PUKE_TO;
-      const lean = Math.round(g.lean * bend), drop = Math.round(g.drop * bend) + (heaving && Math.floor(t * 7) % 2 ? 1 : 0);
-      const x0 = px - g.w / 2, y0 = py - g.foot, sy = ROW[player.dir] * g.h;
+      const g = window.PUKE_META[active], t = task.t, side = player.dir === 'left' ? -1 : 1;
+      const heaving = t >= PUKE_FROM && t < PUKE_TO, tipping = t < 0.2 || t > PUKE_SECS - 0.3;
+      const col = tipping ? 0 : heaving ? 2 : 1, bob = heaving && Math.floor(t * 7) % 2 ? 1 : 0;
       if (isBaby() && netOut(player.x, player.y)) drawNet(player.x, player.y, side < 0 ? 'right' : 'left', null);         // the net is held back, out of the way
-      const slice = (from, rows, dx, dy) => ctx.drawImage(g.img, 0, sy + from, g.w, rows, x0 + dx, y0 + from + dy, g.w, rows);
-      slice(g.hip, g.h - g.hip, 0, 0);                                                   // legs
-      for (let r = g.hip - 1; r >= g.neck; r--) { const k = (g.hip - r) / (g.hip - g.neck); slice(r, 1, side * Math.round(lean * k), Math.round(drop * k)); }
-      slice(0, g.neck, side * lean, drop);                                               // head
+      ctx.drawImage(pukeImg, col * g.w, g.y[player.dir], g.w, g.h, px - g.w / 2, py - g.foot, g.w, g.h);
       if (!heaving) return;
-      const mx = x0 + (side < 0 ? g.mx : g.w - g.mx - 3) + side * lean, my = y0 + g.my + drop;
-      dot(mx, my, 3, 3, '#2a0f10'); dot(mx, my + 2, 3, 1, '#a8453c');                    // open mouth
-      const q = task.puddle, fx = mx + (side < 0 ? 0 : 2), fy = my + 2, ex = q.x - cam.x, ey = q.y - cam.y;
-      for (let i = 0; i < 22; i++) {                                                     // a stream arcing down to the ground
-        const u = (i / 22 + t * 2.2) % 1, x = fx + (ex - fx) * u, y = fy + (ey - fy) * u * u;
+      const fx = px + g.mouth[player.dir][0], fy = py + g.mouth[player.dir][1] + 2, q = task.puddle, ex = q.x - cam.x, ey = q.y - cam.y;
+      for (let i = 0; i < 22; i++) {                                                     // out of the mouth and down
+        const u = (i / 22 + t * 2.2) % 1, x = fx + (ex - fx) * u, y = fy + bob + (ey - fy - bob) * u * u;
         dot(x - 1, y, 2 + (i % 3 === 0), 2, i % 4 === 0 ? '#d9b85a' : i % 2 ? '#8fa832' : '#b5c944');
       }
       for (let i = 0; i < 4; i++) { const u = (t * 3 + i / 4) % 1; dot(ex + (i - 1.5) * 5 * u, ey - Math.sin(u * Math.PI) * 4, 1, 1, '#b5c944'); }   // splashes
@@ -828,9 +819,9 @@
       noted = null;
       foraging.eat(p);
       if (s.edible) { audio.sfx('eat'); toast(`Mmm. That was ${s.n.toLowerCase()}. Safe to eat! (Noted in your journal)`, 3600); updatePrompt(); return; }
-      // turn side on, so he can double over and be sick on the ground in front of his feet
+      // turn side on, to be sick on the ground just in front
       if (player.dir !== 'left' && player.dir !== 'right') player.dir = p.x < player.x ? 'left' : 'right';
-      const puddle = { x: Math.round(player.x + (player.dir === 'left' ? -1 : 1) * (isBaby() ? 9 : isKid() ? 15 : 19)), y: Math.round(player.y) + 1, grow: 0, until: Infinity };
+      const puddle = { x: Math.round(player.x + window.PUKE_META[active].mouth[player.dir][0] + (player.dir === 'left' ? -5 : 5)), y: Math.round(player.y) + 1, grow: 0, until: Infinity };
       pukes.push(puddle);
       audio.sfx('puke');
       startTask('Feeling sick…', PUKE_SECS, () => { puddle.until = time + PUKE_STAYS; updatePrompt(); toast(`Bleurgh! That was ${s.n.toLowerCase()}. It is toxic! (Noted in your journal)`, 4200); }, { puke: true, puddle });
