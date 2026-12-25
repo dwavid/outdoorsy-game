@@ -49,9 +49,28 @@ def canvas(w, h): return Sprite(w, h)
 # ---------------------------------------------------------------- hoofed animals and the bear
 ROOM = 10                                            # spare width: antlers swing forward when the head is down
 
+SKY = 4                                              # and headroom: antlers and ears reach up when the head does
+
+def neck(s, a, b, nw, ramp):
+    """grown out of the body rather than laid over it: where it crosses the body the body's own shading stays,
+    and the rest is lit as one piece, so there is no rounded end or seam at the shoulder"""
+    (ax, ay), (bx, by) = a, b
+    dx, dy = bx - ax, by - ay
+    long2 = dx * dx + dy * dy or 1
+    r0, r1 = nw / 2 + 1.1, nw / 2 + 0.2
+    for y in range(s.h):
+        for x in range(s.w):
+            px, py = x + 0.5 - ax, y + 0.5 - ay
+            t = max(0, min(1, (px * dx + py * dy) / long2))
+            r = r0 + (r1 - r0) * t
+            ox, oy = px - dx * t, py - dy * t
+            if ox * ox + oy * oy > r * r or (x, y) in s.px and s.px[(x, y)][2] in ('body', 'mark'): continue
+            side = (ox * dy - oy * dx) / math.sqrt(long2) / r          # +1 on the upper edge, -1 under the throat
+            s.put(x, y, ramp, 3 if side > 0.55 else 1 if side < -0.4 else 2, 'body')
+
 def quad(o, frame):
     """frame: stand, walk1, walk2, look (head up), graze (head down)"""
-    W, H = o['size']; W += ROOM; s = canvas(W, H); g = H - 1
+    W, H = o['size']; W += ROOM; H += SKY; s = canvas(W, H); g = H - 1
     L, bh, lg = o['len'], o['h'], o['leg']
     x0 = o.get('x0', 3); x1 = x0 + L; top = g - lg - bh + 1; cy = top + bh / 2
     step = {'walk1': 1, 'walk2': -1}.get(frame, 0)
@@ -97,9 +116,7 @@ def quad(o, frame):
     R = tipper(hx, hy, turn)                         # where a point of the level head ends up
     nw = o['nw']
     ex_, ey_ = R(hx - 1, hy + 1)
-    for i in range(13):
-        t = i / 12
-        s.oval(sx + (ex_ - sx) * t, sy + (ey_ - sy) * t, nw / 2 + 1.2 * (1 - t), nw / 2 + 0.6 * (1 - t), o.get('neckramp', coat), 'head', 0.1)
+    neck(s, (sx, sy), (ex_, ey_), nw, o.get('neckramp', coat))
     s.oval(*R(hx + 1, hy), hh / 2 + 0.6, hh / 2 + 0.3, coat, 'head', 0.4)
     mx = hx + hl - 2
     for i in range(9):                               # muzzle tapering toward the nose
@@ -128,16 +145,28 @@ def quad(o, frame):
         for bx, by, tx, ty in ((0, 0, 5, -3), (-4, -5, -1, -11), (-8, -7, -8, -14), (-11, -10, -15, -10)):
             stroke([(ax + bx, ay + by), (ax + tx, ay + ty)], col, 3, 'antler')
     elif a == 'moose':
-        stroke([(ax, ay), (ax - 2, ay - 3)], col, 1, 'antler', 2)
-        s.oval(*R(ax - 6, ay - 6), 7.5, 3.6, col, 'antler', 0.2)
+        level = canvas(W, H)
+        line(level, [(ax, ay), (ax - 2, ay - 3)], col, 1, 'antler', 2)
+        level.oval(ax - 6, ay - 6, 7.5, 3.6, col, 'antler', 0.2)
         for tx, top_ in ((-13, -11), (-10, -12), (-6, -12), (-2, -11), (2, -9)):
-            stroke([(ax + tx, ay - 6), (ax + tx, ay + top_)], col, 2, 'antler', 2)
+            line(level, [(ax + tx, ay - 6), (ax + tx, ay + top_)], col, 2, 'antler', 2)
+        carry(s, level, (ax, ay), R(ax, ay), turn * o.get('racktip', 0.3))
     return s
 
 def tipper(px, py, degrees):
     """turns a point about (px, py): positive degrees drop the nose of a right-facing head"""
     c, n = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
     return lambda x, y: (px + (x - px) * c - (y - py) * n, py + (x - px) * n + (y - py) * c)
+
+def carry(s, level, base, to, degrees):
+    """copies what was drawn on `level` onto s, its base moved to `to` and turned about it"""
+    back = tipper(base[0], base[1], -degrees)
+    mx, my = round(to[0]) - base[0], round(to[1]) - base[1]
+    for y in range(s.h):
+        for x in range(s.w):
+            u, v = back(x - mx, y - my)
+            got = level.px.get((round(u), round(v)))
+            if got: s.put(x, y, *got)
 
 def whole(q): return (round(q[0]), round(q[1]))
 
@@ -272,7 +301,7 @@ SMALL_FRAMES = ('sit', 'run1', 'run2', 'look', 'graze')
 def build():
     rows = []
     for name, o in QUADS.items():
-        rows.append((name, (o['size'][0] + ROOM, o['size'][1]), o['x0'] + o['len'] // 2, [quad(o, f) for f in QUAD_FRAMES]))
+        rows.append((name, (o['size'][0] + ROOM, o['size'][1] + SKY), o['x0'] + o['len'] // 2, [quad(o, f) for f in QUAD_FRAMES]))
     for name, (fn, ax) in SMALL.items():
         frames = [fn(f) for f in SMALL_FRAMES]
         rows.append((name, (frames[0].w, frames[0].h), ax, frames))
