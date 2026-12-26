@@ -213,6 +213,27 @@
       if (at(Math.floor(tx), Math.floor(ty)) !== GRASS) continue;
       flats.push({ type: flowerKinds[Math.floor(rand() * 4)], x: tx * T, y: ty * T });
     }
+    // ---- the creek, cut through afterwards so the rest of the seeded map stays as it was
+    const river = window.createRiver(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (river.depth[y * W + x]) set(x, y, WATER);
+    trail([[69, 16], [66.5, 12]]);                                   // the north-east trail carries on down to the crossing
+    {
+      // clear what now stands in the water, and hold the tall trees back from the near bank so the creek can be seen
+      const inWay = o => {
+        const { p, d } = river.nearest(o.x, o.y);
+        const margin = o.y > p.y && isLiving(o.type) ? 3.2 * T : 1.1 * T;
+        const r = o.rect, onIt = (x, y) => at(Math.floor(x / T), Math.floor(y / T));
+        return d < p.half + margin || (r && [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]].some(([x, y]) => onIt(x, y) === WATER)) || onIt(o.x, o.y - 1) === PATH;
+      };
+      for (let i = objects.length - 1; i >= 0; i--) {
+        const o = objects[i]; if (!inWay(o)) continue;
+        objects.splice(i, 1);
+        if (o.rect) rects.splice(rects.indexOf(o.rect), 1);
+        const j = trees.indexOf(o); if (j >= 0) trees.splice(j, 1);
+      }
+      for (let i = flats.length - 1; i >= 0; i--) if (at(Math.floor(flats[i].x / T), Math.floor(flats[i].y / T)) !== GRASS) flats.splice(i, 1);
+    }
+    for (const r of river.rocks) { r.rect = { x: r.x - r.r, y: r.y - 7, w: r.r * 2, h: 9 }; objects.push(r); rects.push(r.rect); }
     objects.sort((a, b) => a.y - b.y);
     flats.sort((a, b) => a.y - b.y);
 
@@ -229,7 +250,7 @@
       if (x < 8 || y < 8 || x + w > W * T - 8 || y + h > H * T - 8) return true;
       const x0 = Math.floor(x / T), x1 = Math.floor((x + w - 1) / T), y0 = Math.floor(y / T), y1 = Math.floor((y + h - 1) / T);
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-        if (ground[ty * W + tx] === WATER) return true;
+        if (ground[ty * W + tx] === WATER && !river.ford[ty * W + tx]) return true;   // the riffles can be waded
         const list = buckets.get(ty * W + tx);
         if (list) for (const r of list) if (x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y) return true;
       }
@@ -302,7 +323,7 @@
       return null;
     }
 
-    return { W, H, T, ground, at, objects, flats, blocked, CAMP, evalCamp, addObject, removeObject, choppableNear, livingNear, CHOP, camp: null,
+    return { river, W, H, T, ground, at, objects, flats, blocked, CAMP, evalCamp, addObject, removeObject, choppableNear, livingNear, CHOP, camp: null,
              meadow: { x: MEADOW.x * T + 16, y: MEADOW.y * T + 16, r: MEADOW.r * T },
              spawn: { x: spawn.x * T + 16, y: spawn.y * T + 16 } };
   }

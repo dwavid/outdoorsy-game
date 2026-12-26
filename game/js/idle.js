@@ -135,7 +135,8 @@
       }
     }
     const wetAt = (x, y) => world.at(Math.floor(x / T), Math.floor(y / T)) === 1;
-    const openWater = (x, y) => [[-12, -12], [12, -12], [-12, 6], [12, 6]].every(([dx, dy]) => wetAt(x + dx, y + dy));
+    const openWater = (x, y) => !world.river.depth[Math.floor(y / T) * world.W + Math.floor(x / T)] &&      // no swimming in the current
+       [[-12, -12], [12, -12], [-12, 6], [12, 6]].every(([dx, dy]) => wetAt(x + dx, y + dy));
     function* swim(b) {
       const s = someShore(b.c);
       if (!s || !(yield* walk(b, s.x, s.y))) return;

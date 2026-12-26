@@ -77,6 +77,8 @@ and rain makes fish bite sooner but damp wood makes the fire slower to light.
 
 **Baby fishing:** the toddler digs up his own worms (all three characters share them) and fishes with a stick, a bit of line and a hook. He can only reach the shallows, and only catches bluegill.
 
+**The creek:** a moving stream runs across the north of the map (the north-east trail leads to it). It has deep pools, boulders with eddies behind them, and shallow riffles you can wade across. Only rainbow and brook trout live there, and the bigger ones lie in the deep pools. The toddler's bluegill stay in the ponds.
+
 **Cooking:** once the campfire is lit, stand next to it with a fish and press **E** to cook it on a stick and eat it. Fish are cooked in the order you caught them.
 
 **Wildlife:** birds, squirrels, frogs and deer wander the meadow and flee if you get close. At night a raccoon may visit camp for your fish: walk up to scare it off.

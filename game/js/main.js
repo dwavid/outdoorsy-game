@@ -170,6 +170,7 @@
         const x = Math.round(d.x - cam.x), y = Math.round(d.y - cam.y);
         dot(x - 4, y - 1, 9, 3, '#5a3f27'); dot(x - 3, y - 2, 7, 1, '#6b4a2e'); dot(x - 2, y, 5, 1, '#46301e'); dot(x + 4, y - 3, 2, 1, '#6b4a2e');
       }
+      drawRiver(time);
       drawPuddles();
       idle.drawWater();
       // logs lie flat on the ground: they go down before anything that stands or flies, so nothing passes behind one
@@ -186,13 +187,14 @@
       for (const p of foraging.patches) if (foraging.ripe(p) && p.x > l && p.x < r && p.y > t && p.y < b) list.push({ type: '_forage', p, y: p.y });
       list.sort((a, c) => a.y - c.y);
       for (const o of list) {
-        if (o.type === '_player') drawPlayer();
-        else if (o.type === '_other') idle.draw(o.who);
+        if (o.type === '_player') wading(player.x, player.y, drawPlayer);
+        else if (o.type === '_other') wading(chars[o.who].x, chars[o.who].y, () => idle.draw(o.who));
         else if (o.type === '_stump') idle.drawStump(o.who);
-        else if (o.type === '_critter') wildlife.draw(o.c);
+        else if (o.type === '_critter') { if (o.c.flying || o.c.kind === 'frog') wildlife.draw(o.c); else wading(o.c.x, o.c.y, () => wildlife.draw(o.c)); }
         else if (o.type === '_pile') drawPile();
         else if (o.type === '_item') drawItem(o.it);
         else if (o.type === '_forage') foraging.draw(ctx, o.p, cam.x, cam.y);
+        else if (o.type === 'river_rock') window.drawRiverRock(ctx, o, cam.x, cam.y);
         else if (o.type === 'campfire') spr('campfire' + (Math.floor(time / 0.12) % 4), o.x, o.y);
         else {
           let alpha = 1;
@@ -202,6 +204,15 @@
       }
       butterflies.draw();
       drawChips();
+    }
+    // standing in a shallow crossing: the water hides their feet
+    const fordAt = (x, y) => world.river.ford[Math.floor((y - 3) / T) * W + Math.floor(x / T)];
+    function wading(x, y, draw) {
+      if (!fordAt(x, y)) { draw(); return; }
+      const px = Math.round(x - cam.x), py = Math.round(y - cam.y);
+      ctx.save(); ctx.beginPath(); ctx.rect(px - 40, py - 90, 80, 85); ctx.clip(); draw(); ctx.restore();
+      const b = Math.floor(time * 5) % 2;
+      dot(px - 9, py - 5, 18, 1, 'rgba(225,246,250,0.9)'); dot(px - 13 - b, py - 3, 7, 1, 'rgba(225,246,250,0.6)'); dot(px + 6 + b, py - 3, 7, 1, 'rgba(225,246,250,0.6)');
     }
     // wood chips that fly when chopping
     const chipsFx = [];
@@ -277,9 +288,17 @@
       { n: 'Largemouth bass', w: [2, 16, 34], lb: [2, 9], d: 0.7 },
       { n: 'Catfish', w: [0, 5, 18], lb: [3, 14], d: 0.75, night: 4, day: 0.3 },
       { n: 'Golden trout', w: [0, 1, 6], lb: [1, 3], d: 1, twi: 3, rare: true },
+      { n: 'Brook trout', w: [0, 0, 0], lb: [0.3, 3], d: 0.45 },        // only in the creek
       { n: 'Old boot', w: [10, 5, 1], lb: [1, 2], d: 0.1, boot: true },
     ];
     const DEPTH = ['shallow', 'mid-depth', 'deep'];
+    // the creek holds trout and nothing else, and the deeper the water the bigger they run: lb = [shallow, mid, pool]
+    const CREEK = { 'Rainbow trout': [[0.4, 1.2], [0.9, 2.4], [2.2, 4.5]], 'Brook trout': [[0.3, 0.8], [0.6, 1.4], [1.3, 3]] };
+    const creekDepth = (x, y) => world.river.depth[Math.floor(y / T) * W + Math.floor(x / T)];      // 0 = not the creek
+    function pickCreek(depth) {
+      const name = Math.random() < 0.55 ? 'Rainbow trout' : 'Brook trout', sp = FISH.find(s => s.n === name);
+      return Object.assign({}, sp, { lb: CREEK[sp.n][depth] });
+    }
     let journal = {};
     try { journal = JSON.parse(localStorage.getItem('outdoorsy-journal') || '{}') || {}; } catch (e) { journal = {}; }
     function saveJournal() { try { localStorage.setItem('outdoorsy-journal', JSON.stringify(journal)); } catch (e) { /* private mode */ } }
@@ -336,8 +355,10 @@
       const f = fishing, spot = waterSpot(f.power);
       if (!spot) { stopFishing(); return; }
       worms--; renderSteps();
-      const span = spot.dist - spot.first, depth = span < 50 ? 0 : span < 120 ? 1 : 2;
-      Object.assign(f, { state: 'cast', t: 0, len: spot.dist, bx: spot.x, by: spot.y, depth, wait: (2.5 + Math.random() * 4.5) * env.biteMul(), nib: 0, nextNib: 1 + Math.random() * 1.5 });
+      const span = spot.dist - spot.first, creek = creekDepth(spot.x, spot.y);
+      // in a pond the depth goes with how far out you cast; in the creek it is whatever water the hook lands in
+      const depth = creek ? creek - 1 : span < 50 ? 0 : span < 120 ? 1 : 2;
+      Object.assign(f, { creek: !!creek, state: 'cast', t: 0, len: spot.dist, bx: spot.x, by: spot.y, depth, wait: (2.5 + Math.random() * 4.5) * env.biteMul(), nib: 0, nextNib: 1 + Math.random() * 1.5 });
       audio.sfx('cast'); updatePrompt();
     }
     function stopFishing(msg) {
@@ -360,7 +381,7 @@
     function fishAction() {
       const f = fishing;
       if (f.state === 'bite') {
-        const sp = isBaby() ? FISH.find(s => s.n === 'Bluegill') : pickFish(f.depth);   // bluegill are all he can catch
+        const sp = f.creek ? pickCreek(f.depth) : isBaby() ? FISH.find(s => s.n === 'Bluegill') : pickFish(f.depth);   // bluegill are all he can catch
         f.sp = sp; f.catch = sp.n;
         f.lb = Math.round((sp.lb[0] + (sp.lb[1] - sp.lb[0]) * Math.pow(Math.random(), 1.5)) * 10) / 10;
         const wf = (f.lb - sp.lb[0]) / (sp.lb[1] - sp.lb[0]);
@@ -378,6 +399,10 @@
       if (f.state === 'charge') { f.power = Math.min(1, f.t / CHARGE_TIME); return; }
       if (f.state === 'cast' && f.t >= 0.65) { f.state = 'wait'; f.t = 0; splash(f.bx, f.by); audio.sfx('splash'); updatePrompt(); }
       else if (f.state === 'wait') {
+        if (f.creek) {                                       // the current carries the line downstream until it swings in to the bank
+          const { p } = world.river.nearest(f.bx, f.by), nx = f.bx + p.fx * 7 * dt, ny = f.by + p.fy * 7 * dt;
+          if (world.at(Math.floor(nx / T), Math.floor((ny + 4) / T)) === 1 && Math.hypot(nx - player.x, ny - player.y) < f.len + 30) { f.bx = nx; f.by = ny; }
+        }
         if (f.nib > 0) f.nib -= dt;
         if (f.t > f.nextNib && f.t < f.wait - 0.6) { f.nib = 0.22; f.nextNib = f.t + 0.9 + Math.random() * 1.6; audio.sfx('nibble'); }   // little nibbles keep you watching
         if (f.t >= f.wait) { f.state = 'bite'; f.t = 0; splash(f.bx, f.by); audio.sfx('bite'); updatePrompt(); }
@@ -953,7 +978,9 @@
       return A;
     }
     function waterActions(A) {                               // fishing and digging for bait: all three can do both
-      if ((isBaby() || phase !== 'confirm') && waterSpot()) A.push({ id: 'fish', html: worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground', run: startCharge, raw: true });
+      const cast = (isBaby() || phase !== 'confirm') && waterSpot();
+      if (cast && isBaby() && creekDepth(cast.x, cast.y)) A.push({ id: 'nofish', html: 'No bluegill in the creek. Try a pond', run: () => toast('The creek only has trout, too much for the baby. Bluegill live in the ponds.', 3000) });
+      else if (cast) A.push({ id: 'fish', html: worms > 0 ? `Hold <kbd>E</kbd> to cast a line &nbsp;·&nbsp; ${worms} worm${worms === 1 ? '' : 's'} left` : 'You need worms for bait: dig on soft ground', run: startCharge, raw: true });
       const ds = digState();
       if (ds === 'ok') A.push({ id: 'dig', html: 'Dig for worms' + (waterNear(Math.floor(digSpot().x / T), Math.floor(digSpot().y / T), 8) ? '' : ' (softer ground near water is better)'), run: dig });
       else if (ds === 'dug') A.push({ id: 'dug', html: 'Already dug here. Try fresh ground', run: () => toast('You already dug here. Try some fresh ground.', 2200) });
@@ -1068,6 +1095,7 @@
       toast, splash: (x, y) => splash(x, y), food: () => creel.length, steal: () => { creel.pop(); renderSteps(); updatePrompt(); },
     });
     const butterflies = window.createButterflies({ ctx, cam, world, env, VIEW_W, VIEW_H });
+    const drawRiver = window.createRiverArt(world.river, world, ctx, cam, VIEW_W, VIEW_H);
     // ---------------------------------------------------------- whoever you aren't playing keeps themselves busy
     const idle = window.createIdle({
       world, env, ctx, cam, chars, wildlife, butterflies, audio, VIEW_W, VIEW_H,

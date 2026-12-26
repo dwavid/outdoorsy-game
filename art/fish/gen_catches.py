@@ -38,6 +38,15 @@ bpppppppppppppt.
 .wwwwwwwwwwww.tt
 ...ww..p..p....t
 """, dict(d='7c9078', b='7c9078', k='2b3a12', e='140c06', p='e2708a', w='e4ecee', t='94a890')),
+ 'Brook trout': ("""
+.......dd.......
+....bbbbbbbb...t
+..bbmbbmbmmbbbtt
+.bebrbbmbrbbmbtt
+bbbbbuBbbbuBbbt.
+.oooooooooooo.tt
+..wff..ff..f...t
+""", dict(d='2f4a2c', b='3a5a34', m='a8b86a', r='e0342c', u='5a8ad8', B='e0342c', e='140c06', o='e87028', w='f4ead8', f='f08838', t='4a6a3c')),
  'Largemouth bass': ("""
 .......ddd..dd....
 .....bbbbbbbbbb...
