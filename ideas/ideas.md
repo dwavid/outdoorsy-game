@@ -14,7 +14,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 - [x] Firewood stack depletes while the fire is going: about 1 firewood every 30 seconds. When the stack is empty, the fire burns out after another 30 seconds.
 
 ## Exploring / World
-- [ ] Foraging. Collect edible berries, plants and mushrooms. If you eat the wrong ones, you puke.
+- [x] Foraging. Collect edible berries, plants and mushrooms. If you eat the wrong ones, you puke.
 - [x] Hunting. The baby can only hunt with a slingshot. The 9-year-old and Dad can hunt with either a slingshot or a bow and arrow.
 - [ ] Rockhounding. A rocky area where Dad or the 9-year-old can use a rock pick to break rocks apart and find precious rocks, gems and minerals.
 - [ ] A small river or creek with moving water, shallow spots, deep spots, eddies and rocks.
@@ -22,7 +22,7 @@ Format: `- [ ] Idea (who)`. Tick the box when it's in the game.
 
 ## Critters & Characters
 - [x] Playable baby toddler. Walks around in a diaper with a small net for catching butterflies.
-- [ ] Playable 9-year-old boy.
+- [x] Playable 9-year-old boy.
 - [ ] The grownup (the dad) can carry the baby toddler around in a baby carrier backpack.
 
 ## Gear & Items
