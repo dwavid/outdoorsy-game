@@ -941,7 +941,7 @@
       const A = [];
       const patch = !task && !fishing && !swing && (isBaby() || phase !== 'confirm') && foraging.near(player.x, player.y - 4);
       if (patch) A.push(...forageActions(patch));
-      if (isBaby()) { waterActions(A); return A; }
+      if (isBaby()) { if (!netOut(player.x, player.y)) waterActions(A); return A; }   // with the net out, E is for butterflies
       if (isKid()) { const it = collectNear(); if (it) A.push({ id: 'collect', html: `Pick up ${COLLECT[it.id].n.toLowerCase()}`, run: () => pickUp(it) }); }
       if (isDad() && phase === 'fire' && nearPit()) A.push({ id: 'fire', html: pile >= FIRE_WOOD ? 'Build the fire' : `Need ${FIRE_WOOD} firewood in the pile for the fire (it has ${pile})`, run: buildFire });
       if (isDad() && phase === 'done' && nearPit() && creel.length) A.push({ id: 'cook', html: `Cook the ${creel[0].toLowerCase()} over the fire`, run: cookFish });
